@@ -1,0 +1,44 @@
+
+name: Build SSE BILLING APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract project ZIP
+        run: unzip -q SSE_BILLING_Android_Cloud_Build_v19.zip
+
+      - name: Build APK
+        working-directory: SSE_BILLING_Android_Cloud_Build_v19
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SSE-BILLING-APK
+          path: SSE_BILLING_Android_Cloud_Build_v19/app/build/outputs/apk/debug/app-debug.apk
