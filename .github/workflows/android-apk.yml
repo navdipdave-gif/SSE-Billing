@@ -34,6 +34,9 @@ jobs:
       - name: Extract Android project
         run: unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
 
+      - name: Apply SSE app feature updates
+        run: python3 scripts/patch_sse_app.py
+
       - name: Find Gradle project
         id: gradle-project
         shell: bash
@@ -64,9 +67,3 @@ jobs:
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload source for inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: SSE-BILLING-SOURCE-INSPECTION
-          path: project/
-          if-no-files-found: error
