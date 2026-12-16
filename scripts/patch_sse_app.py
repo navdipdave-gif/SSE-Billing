@@ -4,6 +4,8 @@ if len(files)!=1: raise SystemExit("Expected one app HTML file, found "+str(len(
 p=files[0]; s=p.read_text()
 def rep(old,new,label):
  global s
+ old=old.replace("\\`","`")
+ new=new.replace("\\`","`").replace("\\${","${")
  if old not in s: raise SystemExit("Patch anchor missing: "+label)
  s=s.replace(old,new,1)
 rep('''<div class="table-wrap">
