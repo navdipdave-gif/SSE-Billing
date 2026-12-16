@@ -142,3 +142,79 @@ if "versionCode 20" not in gs or "versionName '20.0'" not in gs: raise SystemExi
 gs=gs.replace("versionCode 20","versionCode 21",1).replace("versionName '20.0'","versionName '21.0'",1)
 g.write_text(gs)
 print("Patched",p,"bytes",p.stat().st_size)
+
+
+# Fix Customer Directory: provide an actual visible add-client form on that page.
+client_form = r"""
+<div id="directoryClientForm" class="card" style="display:none;margin:14px 0;padding:18px;border:1px solid #dbe3ef;background:#f8faff;">
+  <h3 style="margin-top:0;">Add New Client</h3>
+  <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+    <label>Client Name *<input id="dirClientName" type="text" placeholder="Enter client name" style="width:100%;"></label>
+    <label>GSTIN<input id="dirClientGst" type="text" placeholder="GSTIN" style="width:100%;"></label>
+    <label>Phone<input id="dirClientPhone" type="tel" placeholder="Phone number" style="width:100%;"></label>
+    <label>Email<input id="dirClientEmail" type="email" placeholder="Email address" style="width:100%;"></label>
+    <label style="grid-column:1/-1;">Address<textarea id="dirClientAddress" rows="2" placeholder="Full address" style="width:100%;"></textarea></label>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+    <button class="btn btn-save" type="button" onclick="saveDirectoryClient()">Save Client</button>
+    <button class="btn btn-secondary" type="button" onclick="closeDirectoryClientForm()">Cancel</button>
+  </div>
+  <div id="dirClientStatus" class="status-note" aria-live="polite"></div>
+</div>
+"""
+old_button = '<button class="btn btn-secondary btn-sm" onclick="clearClientFieldsForNew()" type="button">+ Add New Client</button>'
+new_button = '<button class="btn btn-secondary btn-sm" onclick="openDirectoryClientForm()" type="button">+ Add New Client</button>'
+if old_button not in s:
+    raise SystemExit("Customer Directory Add button anchor missing")
+s = s.replace(old_button, new_button, 1)
+anchor = '</div>\n<div class="table-wrap">\n<table class="saved-table">'
+if anchor not in s:
+    raise SystemExit("Customer Directory form insertion anchor missing")
+s = s.replace(anchor, '</div>\n' + client_form + '\n<div class="table-wrap">\n<table class="saved-table">', 1)
+functions = r"""
+  function openDirectoryClientForm() {
+    const panel = document.getElementById("directoryClientForm");
+    if (!panel) return;
+    panel.style.display = "block";
+    ["dirClientName","dirClientGst","dirClientPhone","dirClientEmail","dirClientAddress"].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = "";
+    });
+    document.getElementById("dirClientStatus").innerText = "";
+    document.getElementById("dirClientName").focus();
+    panel.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+  function closeDirectoryClientForm() {
+    const panel = document.getElementById("directoryClientForm");
+    if (panel) panel.style.display = "none";
+  }
+  function saveDirectoryClient() {
+    const name = document.getElementById("dirClientName").value.trim();
+    if (!name) {
+      document.getElementById("dirClientStatus").innerText = "Please enter Client Name.";
+      document.getElementById("dirClientName").focus();
+      return;
+    }
+    const clients = getSavedClients();
+    const gst = document.getElementById("dirClientGst").value.trim().toUpperCase();
+    const address = document.getElementById("dirClientAddress").value.trim();
+    const phone = document.getElementById("dirClientPhone").value.trim();
+    const email = document.getElementById("dirClientEmail").value.trim();
+    const index = clients.findIndex(c => (c.name || "").trim().toLowerCase() === name.toLowerCase());
+    const old = index >= 0 ? clients[index] : null;
+    const record = {id: old ? old.id : ("client-" + Date.now()), name, gst, address, phone, email,
+      rateMatrix: old && old.rateMatrix ? old.rateMatrix : undefined};
+    if (index >= 0) clients[index] = record; else clients.unshift(record);
+    setSavedClients(clients);
+    refreshClientDropdown(record.id);
+    renderClientsTable();
+    if (typeof refreshCustomerRateClientDropdown === "function") refreshCustomerRateClientDropdown(record.id);
+    document.getElementById("dirClientStatus").innerText = "Client saved successfully.";
+    closeDirectoryClientForm();
+  }
+"""
+marker = '  function renderClientsTable() {'
+if marker not in s:
+    raise SystemExit("renderClientsTable function anchor missing")
+s = s.replace(marker, functions + '\n' + marker, 1)
+p.write_text(s)
+print("Added working Add New Client form to Customer Directory.")
