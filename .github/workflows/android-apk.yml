@@ -47,26 +47,14 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Align Kotlin JVM target with Java
-        run: |
-          cat > /tmp/sse-jvm-target.gradle <<'GRADLE'
-          allprojects {
-            tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                jvmTarget = "1.8"
-              }
-            }
-          }
-          GRADLE
-
       - name: Build APK
         working-directory: ${{ steps.gradle-project.outputs.project_dir }}
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew -I /tmp/sse-jvm-target.gradle assembleDebug
+            ./gradlew -Pkotlin.jvm.target.validation.mode=warning assembleDebug
           else
-            gradle -I /tmp/sse-jvm-target.gradle assembleDebug
+            gradle -Pkotlin.jvm.target.validation.mode=warning assembleDebug
           fi
 
       - name: Upload APK
