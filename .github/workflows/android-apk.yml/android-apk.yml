@@ -4,13 +4,15 @@ name: Build SSE BILLING APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java
@@ -22,23 +24,25 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android 35
+      - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Extract Android project
+        run: |
+          unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
 
-      - name: Extract project ZIP
-        run: unzip -q SSE_BILLING_Android_Cloud_Build_v19.zip
+      - name: Find Gradle project
+        run: |
+          find project -name settings.gradle -o -name settings.gradle.kts
 
       - name: Build APK
-        working-directory: SSE_BILLING_Android_Cloud_Build_v19
-        run: gradle --no-daemon assembleDebug
+        run: |
+          PROJECT_DIR=$(dirname "$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SSE-BILLING-APK
-          path: SSE_BILLING_Android_Cloud_Build_v19-1/app/build/outputs/apk/debug/app-debug.apk
+          name: SSE-BILLING-English-APK
+          path: project/**/build/outputs/apk/debug/*.apk
