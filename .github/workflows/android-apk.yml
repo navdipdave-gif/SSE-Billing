@@ -63,3 +63,10 @@ jobs:
           name: SSE-BILLING-English-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: SSE-BILLING-SOURCE-INSPECTION
+          path: project/
+          if-no-files-found: error
