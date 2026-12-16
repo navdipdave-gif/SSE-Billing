@@ -34,6 +34,18 @@ jobs:
       - name: Extract Android project
         run: unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
 
+      - name: Install stable Android signing key
+        env:
+          SSE_DEBUG_KEYSTORE_BASE64: ${{ secrets.SSE_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SSE_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Missing repository secret SSE_DEBUG_KEYSTORE_BASE64."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$SSE_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
       - name: Apply SSE app feature updates
         run: python3 scripts/patch_sse_app.py
 
