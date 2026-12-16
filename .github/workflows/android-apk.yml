@@ -32,8 +32,7 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract Android project
-        run: |
-          unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
+        run: unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
 
       - name: Find Gradle project
         id: gradle-project
@@ -48,14 +47,26 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
+      - name: Align Kotlin JVM target with Java
+        run: |
+          cat > /tmp/sse-jvm-target.gradle <<'GRADLE'
+          allprojects {
+            tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                jvmTarget = "1.8"
+              }
+            }
+          }
+          GRADLE
+
       - name: Build APK
         working-directory: ${{ steps.gradle-project.outputs.project_dir }}
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug
+            ./gradlew -I /tmp/sse-jvm-target.gradle assembleDebug
           else
-            gradle assembleDebug
+            gradle -I /tmp/sse-jvm-target.gradle assembleDebug
           fi
 
       - name: Upload APK
