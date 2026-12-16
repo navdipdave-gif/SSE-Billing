@@ -138,8 +138,11 @@ p.write_text(s)
 gradle_files=list(Path("project").rglob("app/build.gradle"))
 if len(gradle_files)!=1: raise SystemExit("Expected one app/build.gradle, found "+str(len(gradle_files)))
 g=gradle_files[0]; gs=g.read_text()
-if "versionCode 22" not in gs or "versionName '22.0'" not in gs: raise SystemExit("Version update anchor missing")
-gs=gs.replace("versionCode 20","versionCode 22",1).replace("versionName '20.0'","versionName '22.0'",1)
+import re
+if not re.search(r'versionCode\s+\d+', gs): raise SystemExit('Version code anchor missing')
+if not re.search(r'versionName\s+[\'\"](?:20|21|22)\.0[\'\"]', gs): raise SystemExit('Version name anchor missing')
+gs=re.sub(r'versionCode\s+\d+', 'versionCode 22', gs, count=1)
+gs=re.sub(r'versionName\s+[\'\"](?:20|21|22)\.0[\'\"]', "versionName '22.0'", gs, count=1)
 g.write_text(gs)
 print("Patched",p,"bytes",p.stat().st_size)
 
