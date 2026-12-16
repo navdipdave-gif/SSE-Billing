@@ -1,0 +1,64 @@
+name: Build SSE BILLING APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract Android project
+        run: |
+          unzip -q SSE_BILLING_Android_Cloud_Build_v20_English.zip -d project
+
+      - name: Find Gradle project
+        id: gradle-project
+        shell: bash
+        run: |
+          SETTINGS_FILE=$(find project -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Could not find settings.gradle or settings.gradle.kts inside the ZIP."
+            find project -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: ${{ steps.gradle-project.outputs.project_dir }}
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SSE-BILLING-English-APK
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
