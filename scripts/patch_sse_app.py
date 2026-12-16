@@ -1,0 +1,136 @@
+from pathlib import Path
+files=list(Path("project").rglob("app/src/main/assets/index.html"))
+if len(files)!=1: raise SystemExit("Expected one app HTML file, found "+str(len(files)))
+p=files[0]; s=p.read_text()
+def rep(old,new,label):
+ global s
+ if old not in s: raise SystemExit("Patch anchor missing: "+label)
+ s=s.replace(old,new,1)
+rep('''<div class="table-wrap">
+<table class="matrix-table" id="rateMatrixTable"></table>
+</div>
+</div>
+<!-- SAVED CLIENTS DIRECTORY PANEL -->''','''<div class="table-wrap">
+<table class="matrix-table" id="rateMatrixTable"></table>
+</div>
+<div class="customer-rate-panel" style="margin-top:22px;padding:16px;border:1px solid #dbe3ef;border-radius:14px;background:#f8faff;">
+  <h3>Customer-Wise Special Rate List</h3>
+  <p class="helper-text">Set different testing rates for each customer. If a customer has no special rate for an item, the standard Rate Master rate will apply.</p>
+  <div class="toolbar-row" style="align-items:center;">
+    <select id="customerRateClient" onchange="renderCustomerRateTable()" style="max-width:360px;"><option value="">-- Select Customer --</option></select>
+    <button class="btn btn-primary btn-sm" type="button" onclick="saveCustomerRateTable()">Save Customer Rates</button>
+    <button class="btn btn-secondary btn-sm" type="button" onclick="copyStandardRatesToCustomer()">Copy Standard Rates</button>
+  </div>
+  <div class="table-wrap"><table class="matrix-table" id="customerRateMatrixTable"></table></div>
+  <div class="helper-text" id="customerRateStatus" aria-live="polite"></div>
+</div>
+</div>
+<!-- SAVED CLIENTS DIRECTORY PANEL -->''',"customer rate UI")
+rep('''  function getRateFor(testType, material) {
+    const t = (testType || "").trim().toUpperCase();
+    const m = (material || "").trim().toUpperCase();
+    if (rateMatrix[t] && rateMatrix[t][m] !== undefined) {
+      return Number(rateMatrix[t][m]) || 0;
+    }
+    return 0;
+  }''','''  function getActiveCustomerRecord() {
+    const selectedId = document.getElementById("clientDropdown")?.value || "";
+    const name = (document.getElementById("clientName")?.value || "").trim().toLowerCase();
+    const clients = getSavedClients();
+    return (name && clients.find(c => (c.name || "").trim().toLowerCase() === name)) ||
+      (selectedId && clients.find(c => c.id === selectedId)) || null;
+  }
+  function getRateFor(testType, material) {
+    const t = (testType || "").trim().toUpperCase(), m = (material || "").trim().toUpperCase();
+    const client = getActiveCustomerRecord(), custom = client && client.rateMatrix && client.rateMatrix[t];
+    if (custom && custom[m] !== undefined && custom[m] !== "") return Number(custom[m]) || 0;
+    if (rateMatrix[t] && rateMatrix[t][m] !== undefined) return Number(rateMatrix[t][m]) || 0;
+    return 0;
+  }
+  function refreshCustomerRateClientDropdown(selectedId = "") {
+    const sel = document.getElementById("customerRateClient"); if (!sel) return;
+    sel.innerHTML = '<option value="">-- Select Customer --</option>';
+    getSavedClients().forEach(c => { const o=document.createElement("option");o.value=c.id;o.textContent=c.name;sel.appendChild(o); });
+    if (selectedId) sel.value=selectedId;
+    renderCustomerRateTable();
+  }
+  function renderCustomerRateTable() {
+    const table=document.getElementById("customerRateMatrixTable"); if(!table)return;
+    const id=document.getElementById("customerRateClient")?.value||"", client=getSavedClients().find(c=>c.id===id);
+    if(!client){table.innerHTML='<tbody><tr><td>Select a customer to manage special rates.</td></tr></tbody>';return;}
+    const custom=client.rateMatrix||{};
+    let html='<thead><tr><th>Test Type</th>'+materialsList.map(m=>'<th>'+m+' (₹)</th>').join('')+'</tr></thead><tbody>';
+    Object.keys(rateMatrix).forEach(t=>{html+='<tr><td><strong>'+t+'</strong></td>';materialsList.forEach(m=>{
+      const v=custom[t]&&custom[t][m]!==undefined?custom[t][m]:(rateMatrix[t]?.[m]??0);
+      html+='<td><input type="number" min="0" step="0.01" data-test="'+t+'" data-material="'+m+'" value="'+(Number(v)||0)+'" /></td>';
+    });html+='</tr>';});
+    table.innerHTML=html+'</tbody>';
+  }
+  function saveCustomerRateTable() {
+    const id=document.getElementById("customerRateClient")?.value||"", clients=getSavedClients(), client=clients.find(c=>c.id===id);
+    if(!client){alert("Please select a customer first.");return;}
+    const matrix={};
+    document.querySelectorAll('#customerRateMatrixTable input[data-test]').forEach(input=>{
+      const t=input.dataset.test,m=input.dataset.material;if(!matrix[t])matrix[t]={};matrix[t][m]=Math.max(0,Number(input.value)||0);
+    });
+    client.rateMatrix=matrix;setSavedClients(clients);
+    document.getElementById("customerRateStatus").innerText="Special rates saved for "+client.name+".";
+    if((document.getElementById("clientName").value||"").trim().toLowerCase()===client.name.toLowerCase()){
+      items.forEach(item=>{const r=getRateFor(item.testType,item.material);if(r>0)item.rate=r;});renderEntryRows();renderInvoice();
+    }
+    renderClientsTable();
+  }
+  function copyStandardRatesToCustomer() {
+    const id=document.getElementById("customerRateClient")?.value||"",clients=getSavedClients(),client=clients.find(c=>c.id===id);
+    if(!client){alert("Please select a customer first.");return;}
+    if(!confirm("Copy standard rates to "+client.name+"?"))return;
+    client.rateMatrix=JSON.parse(JSON.stringify(rateMatrix));setSavedClients(clients);renderCustomerRateTable();
+    document.getElementById("customerRateStatus").innerText="Standard rates copied for "+client.name+". You can now edit them and save.";
+  }''',"rate editor and logic")
+rep('''      email
+    };''','''      email,
+      rateMatrix: existingIndex >= 0 ? clients[existingIndex].rateMatrix : undefined
+    };''',"preserve customer rates")
+rep('''    refreshClientDropdown(clientRecord.id);
+    renderClientsTable();''','''    refreshClientDropdown(clientRecord.id);
+    refreshCustomerRateClientDropdown(clientRecord.id);
+    renderClientsTable();''',"refresh on save")
+rep('''    refreshClientDropdown("");
+    renderClientsTable();''','''    refreshClientDropdown("");
+    refreshCustomerRateClientDropdown("");
+    renderClientsTable();''',"refresh on delete")
+rep('''    autoDetectTaxMode();
+    renderInvoice();
+    document.getElementById("saveStatus").innerText = \`Loaded client "\${found.name}".\`;''','''    autoDetectTaxMode();
+    items.forEach(item=>{const r=getRateFor(item.testType,item.material);if(r>0)item.rate=r;});
+    renderEntryRows();renderInvoice();
+    document.getElementById("saveStatus").innerText = \`Loaded client "\${found.name}".\`;''',"apply selected client rates")
+rep('''    autoDetectTaxMode();
+    renderInvoice();
+    document.getElementById("saveStatus").innerText = \`Selected "\${found.name}".\`;''','''    autoDetectTaxMode();
+    items.forEach(item=>{const r=getRateFor(item.testType,item.material);if(r>0)item.rate=r;});
+    renderEntryRows();renderInvoice();
+    document.getElementById("saveStatus").innerText = \`Selected "\${found.name}".\`;''',"apply directory client rates")
+rep('''      rateMatrix: rateMatrix
+    };''','''      rateMatrix: rateMatrix,
+      advanced: {
+        jobs: JSON.parse(localStorage.getItem("sse_adv_jobs_v1") || "[]"),
+        payments: JSON.parse(localStorage.getItem("sse_adv_payments_v1") || "[]"),
+        expenses: JSON.parse(localStorage.getItem("sse_adv_expenses_v1") || "[]")
+      }
+    };''',"include advanced backup")
+rep('''        document.getElementById("saveStatus").innerText = \`Imported \${importedInvoices.length} record(s) and \${importedClients.length} client(s).\`;''','''        if(parsed.advanced&&typeof parsed.advanced==="object"){
+          ["jobs","payments","expenses"].forEach(k=>{if(Array.isArray(parsed.advanced[k]))localStorage.setItem("sse_adv_"+k+"_v1",JSON.stringify(parsed.advanced[k]));});
+          if(typeof window.advRenderAll==="function")window.advRenderAll();
+        }
+        document.getElementById("saveStatus").innerText = \`Imported \${importedInvoices.length} record(s) and \${importedClients.length} client(s).\`;''',"restore advanced backup")
+rep('''          refreshClientDropdown(document.getElementById("clientDropdown").value);
+          renderClientsTable();''','''          refreshClientDropdown(document.getElementById("clientDropdown").value);
+          refreshCustomerRateClientDropdown(document.getElementById("customerRateClient")?.value || "");
+          renderClientsTable();''',"refresh after import")
+rep('''  refreshClientDropdown("GMRTS PRIVATE LIMITED");
+  renderClientsTable();''','''  refreshClientDropdown("GMRTS PRIVATE LIMITED");
+  refreshCustomerRateClientDropdown("GMRTS PRIVATE LIMITED");
+  renderClientsTable();''',"initialize customer rates")
+p.write_text(s)
+print("Patched",p,"bytes",p.stat().st_size)
