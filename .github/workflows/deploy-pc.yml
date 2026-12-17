@@ -28,6 +28,7 @@ jobs:
       - name: Validate PC JavaScript
         run: node --check pc/enhancements.js
           node --check pc/business_features.js
+          node --check pc/service-worker.js
       - name: Upload PC app
         uses: actions/upload-pages-artifact@v3
         with:
