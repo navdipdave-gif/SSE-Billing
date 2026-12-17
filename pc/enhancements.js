@@ -8,7 +8,7 @@
   }
   function writeSpecial(data) { localStorage.setItem(SPECIAL_KEY, JSON.stringify(data)); }
   function dbNow() {
-    try { return window.db || {clients:[], rates:[], invoices:[]}; }
+    try { return typeof db !== "undefined" ? db : {clients:[], rates:[], invoices:[]}; }
     catch (e) { return {clients:[], rates:[], invoices:[]}; }
   }
   function el(id) { return document.getElementById(id); }
@@ -160,7 +160,7 @@
       window.addItem = function(){
         applyInvoiceRate();
         oldAdd();
-        var db = dbNow(), items = window.cart;
+        var items = (typeof cart !== "undefined") ? cart : [];
         if (Array.isArray(items) && items.length) {
           var last = items[items.length-1];
           last.rate = Math.round((Number(last.rate)||0)*100)/100;
@@ -207,9 +207,62 @@
       window.delClient = function(id){ oldDelClient(id); refreshSpecialOptions(); };
     }
   }
+  function installBackupOverrides() {
+    if (typeof window.exportBackup === "function") {
+      window.exportBackup = function() {
+        var payload = {
+          app: "SSE BILLING",
+          version: 2,
+          exported: new Date().toISOString(),
+          data: dbNow(),
+          specialRates: readSpecial()
+        };
+        var blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+        var a = document.createElement("a");
+        var url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = "SSE-BILLING-Backup-" + localDate() + ".json";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){URL.revokeObjectURL(url);},1000);
+      };
+    }
+    window.importBackup = function(event) {
+      var file = event && event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function() {
+        try {
+          var parsed = JSON.parse(reader.result);
+          var incoming = parsed && parsed.data;
+          if (!incoming || !Array.isArray(incoming.clients) ||
+              !Array.isArray(incoming.rates) || !Array.isArray(incoming.invoices)) {
+            throw new Error("Backup file is incomplete or invalid.");
+          }
+          if (!confirm("Restoring this backup will replace the data currently saved in this browser. Continue?")) return;
+          db = { clients: incoming.clients, rates: incoming.rates, invoices: incoming.invoices };
+          if (parsed.specialRates && typeof parsed.specialRates === "object" && !Array.isArray(parsed.specialRates)) {
+            writeSpecial(parsed.specialRates);
+          } else {
+            writeSpecial({});
+          }
+          save();
+          refreshSpecialOptions();
+          var msg = el("backupMsg");
+          if (msg) { msg.textContent = "Backup restored and checked successfully."; msg.classList.remove("hidden"); }
+        } catch (err) {
+          alert("Backup restore failed: " + err.message);
+        } finally {
+          if (event.target) event.target.value = "";
+        }
+      };
+      reader.onerror = function(){ alert("Could not read the selected backup file."); };
+      reader.readAsText(file);
+    };
+  }
   function init() {
     addSpecialRateCard();
     installSafeOverrides();
+    installBackupOverrides();
     if (el("invDate")) el("invDate").value = localDate();
     if (el("invNo")) el("invNo").value = nextUnusedInvoiceNo();
     if (el("invClient")) el("invClient").addEventListener("change", applyInvoiceRate);
