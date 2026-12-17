@@ -40,7 +40,7 @@
   function saveJob(){var client=db.clients.find(function(c){return c.id===byId("jobClient").value;});var service=byId("jobService").value.trim();if(!client||!service){alert("Select a customer and enter service / work.");return;}var id=byId("jobNo").dataset.id||String(Date.now());var no=byId("jobNo").value.trim()||("JOB-"+String(db.jobs.length+1).padStart(4,"0"));var item={id:id,no:no,date:byId("jobDate").value||today(),customerId:client.id,customerName:client.name,service:service,amount:num(byId("jobAmount").value),status:byId("jobStatus").value,notes:byId("jobNotes").value};var ix=db.jobs.findIndex(function(x){return x.id===id;});if(ix<0)db.jobs.push(item);else db.jobs[ix]=item;clearJob();persist();renderFeatureTables();}
   function clearJob(){["jobNo","jobService","jobAmount","jobNotes"].forEach(function(id){byId(id).value="";});byId("jobNo").dataset.id="";byId("jobDate").value=today();byId("jobStatus").value="Received";}
   function editJob(id){var j=db.jobs.find(function(x){return x.id===id;});if(!j)return;byId("jobNo").value=j.no;byId("jobNo").dataset.id=j.id;byId("jobDate").value=j.date;byId("jobClient").value=j.customerId;byId("jobService").value=j.service;byId("jobAmount").value=j.amount;byId("jobStatus").value=j.status;byId("jobNotes").value=j.notes||"";}
-  function savePayment(){var inv=db.invoices.find(function(x){return x.id===byId("paymentInvoice").value;});var amount=num(byId("paymentAmount").value);if(!inv||amount<=0){alert("Select an invoice and enter a payment amount greater than zero.");return;}if(amount>invoiceDue(inv)+0.005){alert("Payment is greater than the invoice's outstanding balance ("+fmt(invoiceDue(inv))+").");return;}db.payments.push({id:String(Date.now()),invoiceId:inv.id,invoiceNo:inv.no,customerName:inv.customerName,date:byId("paymentDate").value||today(),amount:Math.round(amount*100)/100,mode:byId("paymentMode").value,note:byId("paymentNote").value.trim()});byId("paymentAmount").value="";byId("paymentNote").value="";persist();renderFeatureTables();refreshPaymentInvoices();}
+  function savePayment(){var inv=db.invoices.find(function(x){return x.id===byId("paymentInvoice").value;});var amount=num(byId("paymentAmount").value);if(!inv||inv.status==="Cancelled"||amount<=0){alert("Select an invoice and enter a payment amount greater than zero.");return;}if(amount>invoiceDue(inv)+0.005){alert("Payment is greater than the invoice's outstanding balance ("+fmt(invoiceDue(inv))+").");return;}db.payments.push({id:String(Date.now()),invoiceId:inv.id,invoiceNo:inv.no,customerName:inv.customerName,date:byId("paymentDate").value||today(),amount:Math.round(amount*100)/100,mode:byId("paymentMode").value,note:byId("paymentNote").value.trim()});byId("paymentAmount").value="";byId("paymentNote").value="";persist();renderFeatureTables();refreshPaymentInvoices();}
   function saveExpense(){var desc=byId("expenseDescription").value.trim(),amount=num(byId("expenseAmount").value);if(!desc||amount<=0){alert("Enter expense description and amount greater than zero.");return;}db.expenses.push({id:String(Date.now()),date:byId("expenseDate").value||today(),category:byId("expenseCategory").value,description:desc,amount:Math.round(amount*100)/100,mode:byId("expenseMode").value});byId("expenseDescription").value="";byId("expenseAmount").value="";persist();renderFeatureTables();}
   function renderFeatureTables(){
     if(byId("jobsRows"))byId("jobsRows").innerHTML=db.jobs.map(function(j){return '<tr><td>'+esc(j.no)+'</td><td>'+esc(j.date)+'</td><td>'+esc(j.customerName)+'</td><td>'+esc(j.service)+'</td><td>'+fmt(j.amount)+'</td><td>'+esc(j.status)+'</td><td><button class="secondary" onclick="editJobFeature(\''+esc(j.id)+'\')">Edit</button></td></tr>';}).join("")||'<tr><td colspan="7">No job cards.</td></tr>';
@@ -63,7 +63,9 @@
     if(typeof window.saveInvoice==="function"){
       var originalSave=window.saveInvoice;
       window.saveInvoice=function(){
+        var beforeCount=db.invoices.length;
         originalSave();
+        if(db.invoices.length<=beforeCount)return;
         var inv=db.invoices[db.invoices.length-1];
         if(!inv)return;
         var subtotal=inv.items.reduce(function(a,x){return a+num(x.amount);},0);
@@ -81,7 +83,7 @@
         var inv=db.invoices.find(function(x){return x.id===id;});if(!inv)return;
         var total=byId("printTotal");if(!total)return;
         var sub=inv.subtotal!=null?inv.subtotal:inv.total,tax=num(inv.taxAmount),paid=paidFor(inv),due=invoiceDue(inv);
-        total.innerHTML="Subtotal: "+fmt(sub)+"<br>"+(tax>0?((inv.taxType==="inter"?"IGST":"CGST + SGST")+" ("+num(inv.taxRate)+"%): "+fmt(tax)+"<br>"):"")+
+        total.innerHTML="Subtotal: "+fmt(sub)+"<br>"+(tax>0?((inv.taxType==="inter"?"IGST ("+num(inv.taxRate)+"%): "+fmt(tax):"CGST ("+(num(inv.taxRate)/2)+"%): "+fmt(tax/2)+"<br>SGST ("+(num(inv.taxRate)/2)+"%): "+fmt(tax/2))+"<br>"):"")+
           "Grand Total: "+fmt(inv.total)+"<br>Paid: "+fmt(paid)+"<br>Balance Due: "+fmt(due);
       };
     }
