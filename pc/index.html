@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SSE BILLING - PC</title>
+<link rel="manifest" href="./manifest.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px Arial,sans-serif;background:#f3f6fb;color:#172033}header{background:#142b4a;color:white;padding:18px 24px}header h1{margin:0;font-size:22px}header small{color:#cbd7e6}.layout{display:flex;min-height:calc(100vh - 68px)}nav{width:210px;background:#fff;border-right:1px solid #dce3ed;padding:14px}nav button{display:block;width:100%;text-align:left;padding:12px;border:0;background:white;border-radius:8px;margin:3px 0;cursor:pointer;color:#23344d}nav button.active,nav button:hover{background:#e9f1ff;color:#1456a0}main{padding:22px;flex:1;max-width:1300px}.panel{display:none}.panel.active{display:block}.card{background:white;border:1px solid #e1e7ef;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #152b4a0a}h2{margin:0 0 16px;font-size:21px}h3{margin:0 0 12px}label{display:block;font-weight:600;margin:8px 0;color:#34445b}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:7px;margin-top:5px;font:inherit}button.primary,.action{background:#1559a6;color:white;border:0;padding:10px 15px;border-radius:7px;cursor:pointer;margin:5px 4px 5px 0}.secondary{background:#e8eef6;color:#26374d;border:0;padding:10px 15px;border-radius:7px;cursor:pointer;margin:5px 4px 5px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;background:white}th,td{border-bottom:1px solid #e5eaf1;padding:10px;text-align:left;white-space:nowrap}th{background:#f4f7fb}.muted{color:#68778c}.stat{font-size:26px;font-weight:bold;color:#1456a0}.hidden{display:none}.right{float:right}.bill{max-width:900px}.billhead{display:flex;justify-content:space-between;gap:20px}.billtotal{text-align:right;font-size:18px;font-weight:bold}.notice{padding:10px;background:#edf7ef;border-radius:7px;margin:10px 0;color:#245b31}
 @media(max-width:700px){.layout{display:block}nav{width:100%;display:flex;overflow:auto}nav button{min-width:130px}.billhead{display:block}}
@@ -53,4 +54,5 @@ function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileRead
 load();
 </script><script src="./enhancements.js"></script>
 <script src="./business_features.js"></script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("./service-worker.js").catch(function(){});});}</script>
 </body></html>
