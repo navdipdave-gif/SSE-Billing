@@ -25,6 +25,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Validate PC JavaScript
+        run: node --check pc/enhancements.js
       - name: Upload PC app
         uses: actions/upload-pages-artifact@v3
         with:
