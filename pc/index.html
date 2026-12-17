@@ -51,4 +51,5 @@ function printInvoice(){if(!cart.length){alert('Add invoice items first');return
 function exportBackup(){let blob=new Blob([JSON.stringify({app:'SSE BILLING',version:1,exported:new Date().toISOString(),data:db},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SSE-BILLING-Backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)}
 function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let j=JSON.parse(r.result);if(!j.data||!Array.isArray(j.data.clients)||!Array.isArray(j.data.invoices))throw Error('Invalid backup');if(!confirm('This will replace current PC data. Continue?'))return;db={clients:j.data.clients,rates:j.data.rates||[],invoices:j.data.invoices};save();backupMsg.textContent='Backup restored successfully.';backupMsg.classList.remove('hidden')}catch(err){alert('Could not restore: '+err.message)}};r.readAsText(f);e.target.value=''}
 load();
-</script></body></html>
+</script><script src="./enhancements.js"></script>
+</body></html>
