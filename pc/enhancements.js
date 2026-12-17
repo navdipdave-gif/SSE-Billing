@@ -34,7 +34,7 @@
     var client = selectedClient(), service = selectedService();
     if (!client || !service || !el("invRate")) return;
     var special = customRate(client.id, service.name);
-    if (special !== null && Number.isFinite(special)) el("invRate").value = special;
+    el("invRate").value = (special !== null && Number.isFinite(special)) ? special : (Number(service.rate) || 0);
   }
   function addSpecialRateCard() {
     var panel = el("rates");
