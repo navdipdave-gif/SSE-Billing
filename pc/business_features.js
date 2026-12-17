@@ -94,6 +94,24 @@
       window.renderAll=function(){oldRender();var rows=byId("historyRows");if(!rows)return;db.invoices.slice().reverse().forEach(function(inv){var tr=Array.from(rows.querySelectorAll("tr")).find(function(r){return r.firstElementChild&&r.firstElementChild.textContent===inv.no;});if(!tr)return;var action=tr.lastElementChild;if(action&&!action.querySelector("[data-cancel-invoice]")){var b=document.createElement("button");b.className="secondary";b.textContent="Cancel";b.dataset.cancelInvoice=inv.id;b.disabled=inv.status==="Cancelled";b.addEventListener("click",function(){if(confirm("Mark invoice "+inv.no+" as cancelled? It will remain in records but be excluded from reports.")){inv.status="Cancelled";persist();renderFeatureTables();window.renderAll();}});action.appendChild(b);}if(inv.status==="Cancelled")tr.style.opacity=".55";});filterHistory();};
     }
   }
+  function installAutoBackup(){
+    var backupCard=byId("backup");
+    if(backupCard&&!byId("recoverAutoBackup")){
+      var b=document.createElement("button");b.id="recoverAutoBackup";b.className="secondary";b.type="button";b.textContent="Recover Last Automatic Backup";
+      var p=document.createElement("p");p.className="muted";p.textContent="The app keeps a recent safety copy in this browser when records are saved. It is not a substitute for downloading a backup file.";
+      backupCard.querySelector(".card").appendChild(p);backupCard.querySelector(".card").appendChild(b);
+      b.addEventListener("click",function(){
+        var raw=localStorage.getItem("sse_pc_auto_backup");if(!raw){alert("No automatic backup is available in this browser.");return;}
+        if(!confirm("Recover the last automatic backup? Current browser data will be replaced."))return;
+        try{var d=JSON.parse(raw);if(!d||!Array.isArray(d.clients)||!Array.isArray(d.invoices)||!Array.isArray(d.rates))throw new Error("Automatic backup is invalid.");db={clients:d.clients,rates:d.rates,invoices:d.invoices,jobs:d.jobs||[],payments:d.payments||[],expenses:d.expenses||[]};persist();renderFeatureTables();window.renderAll();alert("Automatic backup recovered.");}catch(e){alert("Recovery failed: "+e.message);}
+      });
+    }
+    if(typeof window.save==="function"&&!window.__sseAutoBackupWrapped){
+      var oldSave=window.save;
+      window.save=function(){oldSave();try{localStorage.setItem("sse_pc_auto_backup",JSON.stringify(db));}catch(e){}};
+      window.__sseAutoBackupWrapped=true;
+    }
+  }
   function wrapBackup(){
     window.exportBackup=function(){
       var payload={app:"SSE BILLING",version:3,exported:new Date().toISOString(),data:db,specialRates:(function(){try{return JSON.parse(localStorage.getItem("sse_pc_special_rates_v1")||"{}");}catch(e){return {};}})()};
@@ -105,7 +123,7 @@
     };
   }
   function init(){
-    setupUI();addInvoiceGST();addInvoiceCancel();wrapBackup();
+    setupUI();addInvoiceGST();addInvoiceCancel();wrapBackup();installAutoBackup();
     var oldRender=window.renderAll;if(typeof oldRender==="function"){window.renderAll=function(){oldRender();renderFeatureTables();};}
     window.editJobFeature=editJob;window.deleteExpenseFeature=deleteExpense;
     if(byId("invDate"))byId("invDate").value=today();
