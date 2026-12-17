@@ -1,0 +1,225 @@
+/* SSE BILLING PC enhancements - safe additive layer */
+(function () {
+  "use strict";
+  var SPECIAL_KEY = "sse_pc_special_rates_v1";
+  function readSpecial() {
+    try { return JSON.parse(localStorage.getItem(SPECIAL_KEY) || "{}") || {}; }
+    catch (e) { return {}; }
+  }
+  function writeSpecial(data) { localStorage.setItem(SPECIAL_KEY, JSON.stringify(data)); }
+  function dbNow() {
+    try { return window.db || {clients:[], rates:[], invoices:[]}; }
+    catch (e) { return {clients:[], rates:[], invoices:[]}; }
+  }
+  function el(id) { return document.getElementById(id); }
+  function safeText(value) { return String(value == null ? "" : value); }
+  function localDate() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function customRate(clientId, serviceName) {
+    var data = readSpecial(), row = data[clientId] || {};
+    var key = safeText(serviceName).trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(row, key) ? Number(row[key]) : null;
+  }
+  function selectedClient() {
+    var id = el("invClient") ? el("invClient").value : "";
+    return dbNow().clients.find(function (c) { return c.id === id; }) || null;
+  }
+  function selectedService() {
+    var select = el("invItem"), rates = dbNow().rates;
+    return select && select.value !== "" ? rates[Number(select.value)] : null;
+  }
+  function applyInvoiceRate() {
+    var client = selectedClient(), service = selectedService();
+    if (!client || !service || !el("invRate")) return;
+    var special = customRate(client.id, service.name);
+    if (special !== null && Number.isFinite(special)) el("invRate").value = special;
+  }
+  function addSpecialRateCard() {
+    var panel = el("rates");
+    if (!panel || el("specialRateCard")) return;
+    var card = document.createElement("div");
+    card.className = "card";
+    card.id = "specialRateCard";
+    card.innerHTML =
+      '<h3>Customer-Wise Special Rates</h3>' +
+      '<p class="muted">Set a separate rate for a selected customer and service. If no special rate is saved, the standard Rate Master rate is used.</p>' +
+      '<div class="grid">' +
+      '<label>Customer<select id="specialCustomer"><option value="">Select customer</option></select></label>' +
+      '<label>Test / Service<select id="specialService"><option value="">Select service</option></select></label>' +
+      '<label>Special Rate (₹)<input id="specialValue" type="number" min="0" step="0.01" placeholder="Enter rate"></label>' +
+      '</div><button type="button" class="primary" id="saveSpecialRate">Save Special Rate</button> ' +
+      '<button type="button" class="secondary" id="clearSpecialRate">Use Standard Rate</button>' +
+      '<div class="muted" id="specialRateMessage" aria-live="polite"></div>' +
+      '<div class="tablewrap"><table><thead><tr><th>Customer</th><th>Service</th><th>Special Rate</th><th>Action</th></tr></thead><tbody id="specialRateRows"></tbody></table></div>';
+    panel.appendChild(card);
+    el("specialCustomer").addEventListener("change", loadSpecialValue);
+    el("specialService").addEventListener("change", loadSpecialValue);
+    el("saveSpecialRate").addEventListener("click", saveSpecialRate);
+    el("clearSpecialRate").addEventListener("click", clearSpecialRate);
+    refreshSpecialOptions();
+  }
+  function refreshSpecialOptions() {
+    var c = el("specialCustomer"), s = el("specialService");
+    if (!c || !s) return;
+    var oldC = c.value, oldS = s.value, db = dbNow();
+    c.innerHTML = '<option value="">Select customer</option>';
+    db.clients.forEach(function (x) {
+      var o = document.createElement("option"); o.value = x.id; o.textContent = x.name; c.appendChild(o);
+    });
+    s.innerHTML = '<option value="">Select service</option>';
+    db.rates.forEach(function (x, i) {
+      var o = document.createElement("option"); o.value = String(i); o.textContent = x.name; s.appendChild(o);
+    });
+    if (db.clients.some(function(x){return x.id===oldC;})) c.value = oldC;
+    if (db.rates[Number(oldS)]) s.value = oldS;
+    loadSpecialValue();
+    renderSpecialRows();
+  }
+  function loadSpecialValue() {
+    var client = el("specialCustomer") && el("specialCustomer").value;
+    var serviceIndex = el("specialService") && el("specialService").value;
+    var service = serviceIndex !== "" ? dbNow().rates[Number(serviceIndex)] : null;
+    var value = el("specialValue");
+    if (!value) return;
+    var v = client && service ? customRate(client, service.name) : null;
+    value.value = v === null ? "" : String(v);
+  }
+  function saveSpecialRate() {
+    var clientId = el("specialCustomer").value, index = el("specialService").value;
+    var service = index !== "" ? dbNow().rates[Number(index)] : null;
+    var value = el("specialValue").value, amount = Number(value);
+    if (!clientId || !service || value === "" || !Number.isFinite(amount) || amount < 0) {
+      el("specialRateMessage").textContent = "Select customer and service, then enter a valid rate (zero is allowed).";
+      return;
+    }
+    var data = readSpecial(), key = service.name.trim().toLowerCase();
+    if (!data[clientId]) data[clientId] = {};
+    data[clientId][key] = Math.round((amount + Number.EPSILON) * 100) / 100;
+    writeSpecial(data);
+    el("specialRateMessage").textContent = "Special rate saved. It will apply when this customer and service are selected in a new invoice.";
+    renderSpecialRows();
+    applyInvoiceRate();
+  }
+  function clearSpecialRate() {
+    var clientId = el("specialCustomer").value, index = el("specialService").value;
+    var service = index !== "" ? dbNow().rates[Number(index)] : null;
+    if (!clientId || !service) { el("specialRateMessage").textContent = "Select customer and service first."; return; }
+    var data = readSpecial(), key = service.name.trim().toLowerCase();
+    if (data[clientId]) {
+      delete data[clientId][key];
+      if (!Object.keys(data[clientId]).length) delete data[clientId];
+      writeSpecial(data);
+    }
+    el("specialValue").value = "";
+    el("specialRateMessage").textContent = "Special rate removed. Standard rate will apply.";
+    renderSpecialRows();
+    if (selectedClient() && selectedClient().id === clientId) applyInvoiceRate();
+  }
+  function renderSpecialRows() {
+    var body = el("specialRateRows");
+    if (!body) return;
+    var data = readSpecial(), clients = dbNow().clients, rates = dbNow().rates, rows = [];
+    Object.keys(data).forEach(function(id) {
+      var client = clients.find(function(c){return c.id===id;});
+      Object.keys(data[id] || {}).forEach(function(key) {
+        var service = rates.find(function(r){return safeText(r.name).trim().toLowerCase()===key;});
+        rows.push('<tr><td>'+escapeHtml(client ? client.name : "Unknown customer")+'</td><td>'+escapeHtml(service ? service.name : key)+'</td><td>₹'+Number(data[id][key]).toFixed(2)+'</td><td><button type="button" class="secondary" data-special-remove="'+escapeHtml(id)+'" data-special-key="'+escapeHtml(key)+'">Remove</button></td></tr>');
+      });
+    });
+    body.innerHTML = rows.join("") || '<tr><td colspan="4">No special rates saved.</td></tr>';
+    body.querySelectorAll("[data-special-remove]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var d=readSpecial(), id=btn.getAttribute("data-special-remove"), key=btn.getAttribute("data-special-key");
+        if (d[id]) { delete d[id][key]; if(!Object.keys(d[id]).length) delete d[id]; writeSpecial(d); }
+        renderSpecialRows(); loadSpecialValue(); applyInvoiceRate();
+      });
+    });
+  }
+  function escapeHtml(v) {
+    return safeText(v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});
+  }
+  function nextUnusedInvoiceNo() {
+    var invoices = dbNow().invoices, n = 1, used = {};
+    invoices.forEach(function(x){used[safeText(x.no).trim().toLowerCase()]=true;});
+    while (used[("SSE-"+String(n).padStart(4,"0")).toLowerCase()]) n++;
+    return "SSE-"+String(n).padStart(4,"0");
+  }
+  function installSafeOverrides() {
+    if (typeof window.pickRate === "function") {
+      var oldPick = window.pickRate;
+      window.pickRate = function(){ oldPick(); applyInvoiceRate(); };
+    }
+    if (typeof window.fillClient === "function") {
+      var oldFill = window.fillClient;
+      window.fillClient = function(){ oldFill(); applyInvoiceRate(); };
+    }
+    if (typeof window.addItem === "function") {
+      var oldAdd = window.addItem;
+      window.addItem = function(){
+        applyInvoiceRate();
+        oldAdd();
+        var db = dbNow(), items = window.cart;
+        if (Array.isArray(items) && items.length) {
+          var last = items[items.length-1];
+          last.rate = Math.round((Number(last.rate)||0)*100)/100;
+          last.amount = Math.round(((Number(last.qty)||0)*(Number(last.rate)||0)+Number.EPSILON)*100)/100;
+          if (typeof window.renderCart === "function") window.renderCart();
+        }
+      };
+    }
+    if (typeof window.saveInvoice === "function") {
+      var oldSave = window.saveInvoice;
+      window.saveInvoice = function(){
+        var no = el("invNo") ? el("invNo").value.trim().toLowerCase() : "";
+        if (!no) { alert("Please enter an invoice number."); return; }
+        if (dbNow().invoices.some(function(x){return safeText(x.no).trim().toLowerCase()===no;})) {
+          alert("This invoice number already exists. Please use a different number.");
+          if (el("invNo")) el("invNo").focus();
+          return;
+        }
+        oldSave();
+      };
+    }
+    if (typeof window.clearInvoice === "function") {
+      var oldClear = window.clearInvoice;
+      window.clearInvoice = function(){
+        oldClear();
+        if (el("invDate")) el("invDate").value = localDate();
+        if (el("invNo")) el("invNo").value = nextUnusedInvoiceNo();
+      };
+    }
+    if (typeof window.saveRate === "function") {
+      var oldRate = window.saveRate;
+      window.saveRate = function(){ oldRate(); refreshSpecialOptions(); };
+    }
+    if (typeof window.delRate === "function") {
+      var oldDelRate = window.delRate;
+      window.delRate = function(i){ oldDelRate(i); refreshSpecialOptions(); };
+    }
+    if (typeof window.saveClient === "function") {
+      var oldClient = window.saveClient;
+      window.saveClient = function(){ oldClient(); refreshSpecialOptions(); };
+    }
+    if (typeof window.delClient === "function") {
+      var oldDelClient = window.delClient;
+      window.delClient = function(id){ oldDelClient(id); refreshSpecialOptions(); };
+    }
+  }
+  function init() {
+    addSpecialRateCard();
+    installSafeOverrides();
+    if (el("invDate")) el("invDate").value = localDate();
+    if (el("invNo")) el("invNo").value = nextUnusedInvoiceNo();
+    if (el("invClient")) el("invClient").addEventListener("change", applyInvoiceRate);
+    if (el("invItem")) el("invItem").addEventListener("change", applyInvoiceRate);
+    var oldRender = window.renderAll;
+    if (typeof oldRender === "function") {
+      window.renderAll = function(){ oldRender(); refreshSpecialOptions(); };
+    }
+    refreshSpecialOptions();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
