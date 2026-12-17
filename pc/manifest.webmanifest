@@ -1,0 +1,9 @@
+{
+  "name": "SSE BILLING",
+  "short_name": "SSE BILLING",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#142b4a",
+  "icons": []
+}
