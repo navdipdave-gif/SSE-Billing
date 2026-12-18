@@ -72,6 +72,25 @@ jobs:
             gradle -Pkotlin.jvm.target.validation.mode=warning assembleDebug
           fi
 
+      - name: Re-sign APK with stable v22 key and verify certificate
+        working-directory: ${{ steps.gradle-project.outputs.project_dir }}
+        shell: bash
+        run: |
+          APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)
+          if [ -z "$APK" ]; then
+            echo "APK output not found."
+            exit 1
+          fi
+          SIGNED="${APK%.apk}-stable.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out "$SIGNED" "$APK"
+          mv "$SIGNED" "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -F "1D:42:8E:1D:90:01:AA:8D:96:DF:40:F1:38:26:F9:8E:FD:7F:B2:FD:9C:63:BC:3A:EE:6D:81:B6:EE:CC:0E:13"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
