@@ -140,9 +140,9 @@ if len(gradle_files)!=1: raise SystemExit("Expected one app/build.gradle, found 
 g=gradle_files[0]; gs=g.read_text()
 import re
 if not re.search(r'versionCode\s+\d+', gs): raise SystemExit('Version code anchor missing')
-if not re.search(r'versionName\s+[\'\"](?:20|21|22)\.0[\'\"]', gs): raise SystemExit('Version name anchor missing')
-gs=re.sub(r'versionCode\s+\d+', 'versionCode 22', gs, count=1)
-gs=re.sub(r'versionName\s+[\'\"](?:20|21|22)\.0[\'\"]', "versionName '22.0'", gs, count=1)
+if not re.search(r'versionName\s+[\'\"](?:20|21|22|23)\.0[\'\"]', gs): raise SystemExit('Version name anchor missing')
+gs=re.sub(r'versionCode\s+\d+', 'versionCode 23', gs, count=1)
+gs=re.sub(r'versionName\s+[\'\"](?:20|21|22|23)\.0[\'\"]', "versionName '23.0'", gs, count=1)
 g.write_text(gs)
 print("Patched",p,"bytes",p.stat().st_size)
 
@@ -221,3 +221,139 @@ if marker not in s:
 s = s.replace(marker, functions + '\n' + marker, 1)
 p.write_text(s)
 print("Added working Add New Client form to Customer Directory.")
+
+
+# Harden full backup / restore. Keep legacy invoice-only backups compatible.
+backup_start = s.index("  function exportBackupJSON() {")
+backup_end = s.index("\n  // --- ITEMS & INVOICE / QUOTATION RENDERING ---", backup_start)
+backup_code = r'''  function safeBackupArray(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(value) ? value : [];
+    } catch (e) { return []; }
+  }
+  function safeBackupObject(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || "{}");
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch (e) { return {}; }
+  }
+  function buildBackupPayload() {
+    return {
+      product: "SSE BILLING",
+      backupVersion: 2,
+      exportedAt: new Date().toISOString(),
+      invoices: getSavedInvoices(),
+      clients: getSavedClients(),
+      materials: materialsList,
+      rateMatrix: rateMatrix,
+      qrPrefs: safeBackupObject(QR_PREFS_KEY),
+      advanced: {
+        jobs: safeBackupArray("sse_adv_jobs_v1"),
+        payments: safeBackupArray("sse_adv_payments_v1"),
+        expenses: safeBackupArray("sse_adv_expenses_v1")
+      }
+    };
+  }
+  function downloadBackupPayload(payload, filename) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+  }
+  function exportBackupJSON() {
+    downloadBackupPayload(buildBackupPayload(), "SSE_Full_Backup.json");
+  }
+  function applyBackupPayload(payload) {
+    setSavedInvoices(payload.invoices);
+    setSavedClients(payload.clients);
+    materialsList = payload.materials.slice();
+    rateMatrix = JSON.parse(JSON.stringify(payload.rateMatrix));
+    saveMaterialsAndMatrix();
+    localStorage.setItem(QR_PREFS_KEY, JSON.stringify(payload.qrPrefs || {}));
+    localStorage.setItem("sse_adv_jobs_v1", JSON.stringify(payload.advanced.jobs));
+    localStorage.setItem("sse_adv_payments_v1", JSON.stringify(payload.advanced.payments));
+    localStorage.setItem("sse_adv_expenses_v1", JSON.stringify(payload.advanced.expenses));
+    refreshQuotationMaterialDropdown();
+    renderRateMatrixTable();
+    refreshClientDropdown("");
+    refreshCustomerRateClientDropdown("");
+    renderClientsTable();
+    renderSavedInvoices();
+    renderSummaryReport();
+    loadQrPrefs();
+    if (typeof window.advRenderAll === "function") window.advRenderAll();
+  }
+  function importBackupJSON(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      let current = null;
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (parsed && parsed.backupVersion && Number(parsed.backupVersion) > 2) {
+          throw new Error("This backup was created by a newer SSE BILLING version.");
+        }
+        const incoming = Array.isArray(parsed) ? { invoices: parsed } : parsed;
+        if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
+          throw new Error("Invalid backup structure.");
+        }
+        current = buildBackupPayload();
+        const next = JSON.parse(JSON.stringify(current));
+        let hasData = false;
+        if (Object.prototype.hasOwnProperty.call(incoming, "invoices")) {
+          if (!Array.isArray(incoming.invoices) || incoming.invoices.some(x => !x || typeof x !== "object")) throw new Error("Invalid invoice data.");
+          next.invoices = incoming.invoices; hasData = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(incoming, "clients")) {
+          if (!Array.isArray(incoming.clients) || incoming.clients.some(x => !x || typeof x !== "object" || typeof x.name !== "string")) throw new Error("Invalid customer data.");
+          next.clients = incoming.clients; hasData = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(incoming, "materials")) {
+          if (!Array.isArray(incoming.materials) || incoming.materials.some(x => typeof x !== "string")) throw new Error("Invalid materials data.");
+          next.materials = incoming.materials; hasData = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(incoming, "rateMatrix")) {
+          if (!incoming.rateMatrix || typeof incoming.rateMatrix !== "object" || Array.isArray(incoming.rateMatrix)) throw new Error("Invalid rate data.");
+          next.rateMatrix = incoming.rateMatrix; hasData = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(incoming, "qrPrefs")) {
+          if (!incoming.qrPrefs || typeof incoming.qrPrefs !== "object" || Array.isArray(incoming.qrPrefs)) throw new Error("Invalid QR settings.");
+          next.qrPrefs = incoming.qrPrefs; hasData = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(incoming, "advanced")) {
+          const a = incoming.advanced;
+          if (!a || !Array.isArray(a.jobs) || !Array.isArray(a.payments) || !Array.isArray(a.expenses)) throw new Error("Invalid jobs, payments or expenses data.");
+          next.advanced = a; hasData = true;
+        }
+        if (!hasData) throw new Error("No supported SSE BILLING data was found in this file.");
+        if (!confirm("Restore this backup and REPLACE the matching current data? A safety copy of current data will be downloaded first.")) return;
+        downloadBackupPayload(current, "SSE_Pre_Restore_Backup.json");
+        try {
+          applyBackupPayload(next);
+          alert("Backup restored successfully. Please keep the downloaded safety copy.");
+          document.getElementById("saveStatus").innerText = "Backup restored successfully.";
+        } catch (restoreError) {
+          try { applyBackupPayload(current); } catch (rollbackError) {}
+          throw new Error("Restore could not be completed. The app attempted to put the previous data back. Please check the safety backup file.");
+        }
+      } catch (err) {
+        alert(err && err.message ? err.message : "Invalid JSON backup file.");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.onerror = function() {
+      alert("Could not read the selected backup file.");
+      event.target.value = "";
+    };
+    reader.readAsText(file);
+  }
+'''
+s = s[:backup_start] + backup_code + s[backup_end:]
+p.write_text(s)
+print("Added complete versioned backup/restore with QR preferences, validation, replacement semantics and pre-restore safety export.")
