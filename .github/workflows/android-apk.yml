@@ -46,10 +46,13 @@ jobs:
           echo "$SSE_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
 
-      - name: Inspect signing key aliases (no private key data)
+      - name: Verify permanent signing key
+        shell: bash
         run: |
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android |
-            grep -E 'Alias name:|SHA256:|SHA-256:|Entry type:'
+          EXPECTED_CERT="0F:32:9B:C8:66:4C:63:77:56:7B:1F:87:60:0B:15:A8:A7:B0:61:6B:88:2D:2F:38:EC:6B:4D:A6:DC:1D:18:6F"
+          KEY_INFO=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey)
+          echo "$KEY_INFO" | grep -F "SHA256: $EXPECTED_CERT"
+          echo "Permanent SSE Android signing key verified."
 
       - name: Apply SSE app feature updates
         run: python3 scripts/patch_sse_app.py
@@ -95,7 +98,15 @@ jobs:
             --out "$SIGNED" "$APK"
           mv "$SIGNED" "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -F "0F:32:9B:C8:66:4C:63:77:56:7B:1F:87:60:0B:15:A8:A7:B0:61:6B:88:2D:2F:38:EC:6B:4D:A6:DC:1D:18:6F"
+          EXPECTED_CERT="0F:32:9B:C8:66:4C:63:77:56:7B:1F:87:60:0B:15:A8:A7:B0:61:6B:88:2D:2F:38:EC:6B:4D:A6:DC:1D:18:6F"
+          ACTUAL_CERT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          if [ "$(echo "$ACTUAL_CERT" | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g;s/:$//')" != "$EXPECTED_CERT" ]; then
+            echo "APK signing certificate mismatch. Refusing to publish."
+            echo "Expected: $EXPECTED_CERT"
+            echo "Actual:   $ACTUAL_CERT"
+            exit 1
+          fi
+          echo "APK signed with permanent SSE key: $ACTUAL_CERT"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
