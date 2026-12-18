@@ -154,6 +154,69 @@ rep('''document.getElementById("quotationTermsWrap").style.display = isQuo ? "bl
 rep('''document.getElementById("quotationTermsWrap").style.display = "none";
     document.getElementById("outTermsRow").style.display = "none";''','''document.getElementById("quotationTermsWrap").style.display = "block";
     document.getElementById("outTermsRow").style.display = "block";''',"keep terms after quotation conversion")
+
+# Mobile invoice preview: keep an A4-sized page, fit it to the phone viewport,
+# and provide explicit zoom controls without changing the exported A4 PDF.
+rep('''</head>''','''<style id="sse-invoice-mobile-preview">
+.invoice-wrapper{max-width:100%;overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#invoice-box{transform-origin:top left}
+.invoice-preview-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 10px;padding:8px;background:#f8fafc;border:1px solid #dbe3ef;border-radius:12px;max-width:900px}
+.invoice-preview-controls button{min-width:48px;padding:9px 14px}
+#sseInvoiceZoomLabel{min-width:95px;text-align:center;font-size:13px;font-weight:600;color:#334155}
+@media(max-width:700px){.invoice-wrapper{padding:8px!important}#invoice-box{margin-left:0!important;margin-right:0!important}.invoice-preview-controls{position:sticky;top:0;z-index:8}.invoice-preview-controls button{min-height:42px}}
+@media print{.invoice-preview-controls{display:none!important}#invoice-box{zoom:1!important;transform:none!important}}
+</style></head>''',"mobile A4 preview styles")
+rep('''<div class="preview-banner no-print"><span>A4 Print &amp; PDF Preview</span><span>Standard ISO 210mm × 297mm</span></div>''','''<div class="preview-banner no-print"><span>A4 Print &amp; PDF Preview</span><span>Standard ISO 210mm × 297mm</span></div>
+<div class="invoice-preview-controls no-print"><button class="btn btn-secondary" type="button" onclick="sseInvoiceZoomOut()">−</button><span id="sseInvoiceZoomLabel">Fit to Screen</span><button class="btn btn-secondary" type="button" onclick="sseInvoiceZoomIn()">+</button><button class="btn btn-primary" type="button" onclick="sseInvoiceFitPreview()">Fit</button></div>''',"invoice preview zoom controls")
+rep('''<div class="bank-details">
+<strong>Bank Details:</strong><br/>
+          Bank Name : Union Bank of India<br/>
+          Account Number : 775301010050834<br/>
+          IFSC Code : UBIN0577537
+        </div>''','''<div class="bank-details" id="outBankDetails" style="display:none"></div>''',"remove old hard-coded bank details")
+rep('''</body>''','''<script id="sse-invoice-mobile-preview-js">
+(function(){
+  var zoom=1;
+  function box(){return document.getElementById("invoice-box");}
+  function viewport(){return document.querySelector(".invoice-wrapper");}
+  function apply(){
+    var p=box(),v=viewport(),label=document.getElementById("sseInvoiceZoomLabel");
+    if(!p||!v)return;
+    p.style.width="210mm";p.style.maxWidth="none";p.style.zoom=String(zoom);
+    var base=p.offsetWidth||794,shown=base*zoom;
+    p.style.marginLeft=Math.max(0,(v.clientWidth-shown)/2)+"px";
+    if(label)label.textContent=Math.round(zoom*100)+"%";
+  }
+  window.sseInvoiceFitPreview=function(){
+    var p=box(),v=viewport();if(!p||!v)return;
+    p.style.zoom="1";p.style.width="210mm";p.style.maxWidth="none";
+    var w=p.offsetWidth||794;
+    zoom=Math.min(1,Math.max(.35,(v.clientWidth-18)/w));apply();
+  };
+  window.sseInvoiceZoomIn=function(){zoom=Math.min(2,Math.round((zoom+.1)*100)/100);apply();};
+  window.sseInvoiceZoomOut=function(){zoom=Math.max(.35,Math.round((zoom-.1)*100)/100);apply();};
+  window.addEventListener("resize",function(){if(viewport()&&viewport().offsetWidth)sseInvoiceFitPreview();});
+  if(typeof window.sseNavigate==="function"){
+    var oldNavigate=window.sseNavigate;
+    window.sseNavigate=function(route){oldNavigate.apply(this,arguments);if(route==="billing")setTimeout(sseInvoiceFitPreview,120);};
+  }
+  if(typeof window.downloadPDF==="function"&&!window.__ssePdfZoomWrapped){
+    window.downloadPDF=function(){
+      var p=box();if(p)p.style.zoom="1";
+      var worker=html2pdf().set(getPdfOptions()).from(p).save();
+      return worker.then(function(){apply();},function(err){apply();throw err;});
+    };
+    window.__ssePdfZoomWrapped=true;
+  }
+  if(typeof window.shareWhatsApp==="function"&&!window.__sseShareZoomWrapped){
+    var oldShare=window.shareWhatsApp;
+    window.shareWhatsApp=async function(){var p=box();if(p)p.style.zoom="1";try{return await oldShare.apply(this,arguments);}finally{apply();}};
+    window.__sseShareZoomWrapped=true;
+  }
+  document.addEventListener("DOMContentLoaded",function(){setTimeout(sseInvoiceFitPreview,180);});
+})();
+</script></body>''',"mobile invoice preview zoom logic")
+p.write_text(s)
 p.write_text(s)
 gradle_files=list(Path("project").rglob("app/build.gradle"))
 if len(gradle_files)!=1: raise SystemExit("Expected one app/build.gradle, found "+str(len(gradle_files)))
