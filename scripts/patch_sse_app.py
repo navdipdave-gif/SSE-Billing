@@ -216,6 +216,81 @@ rep('''</body>''','''<script id="sse-invoice-mobile-preview-js">
   document.addEventListener("DOMContentLoaded",function(){setTimeout(sseInvoiceFitPreview,180);});
 })();
 </script></body>''',"mobile invoice preview zoom logic")
+
+# Provide the same local-only bank settings on Android, and include them in
+# the existing full backup/restore payload. Empty fields stay hidden on invoices.
+rep(''' {id:'data',title:'Backup & Data Tools',icon:'⬡',desc:'Export, restore and protect data'}''',''' {id:'settings',title:'Business Settings',icon:'⚙',desc:'Invoice bank and payment details'},
+ {id:'data',title:'Backup & Data Tools',icon:'⬡',desc:'Export, restore and protect data'}''',"add business settings route")
+rep('''</div>
+<script>
+(function(){
+ const K={jobs:''','''<div class="card no-print adv-section" id="page-settings"><div class="sse-page-top"><button class="sse-back" onclick='sseNavigate("home")' type="button">← Home</button><span class="sse-page-caption">SSE BILLING / Business Settings</span></div>
+<h3>Invoice Payment Details</h3>
+<p class="adv-muted">Enter your bank details once. Only filled fields will appear on new invoice and quotation prints. Details stay on this device.</p>
+<div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+<label>Bank Name<input id="sseMobileBankName" type="text"></label>
+<label>Account Holder Name<input id="sseMobileBankHolder" type="text"></label>
+<label>Account Number<input id="sseMobileBankAccount" type="text" inputmode="numeric"></label>
+<label>IFSC Code<input id="sseMobileBankIfsc" type="text" autocapitalize="characters"></label>
+<label>Branch Name<input id="sseMobileBankBranch" type="text"></label>
+<label>UPI ID (optional)<input id="sseMobileBankUpi" type="text"></label>
+</div>
+<label>Payment QR Image (optional, PNG/JPG/WebP, max 500 KB)<input id="sseMobileBankQr" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<div id="sseMobileBankQrPreview"></div>
+<div class="button-row"><button class="btn btn-primary" type="button" onclick="sseSaveMobileBankDetails()">Save Bank Details</button><button class="btn btn-secondary" type="button" onclick="sseRemoveMobileBankQr()">Remove QR</button></div>
+<div class="status-note" id="sseMobileBankMessage"></div>
+</div>
+</div>
+<script>
+(function(){
+ const K={jobs:''',"add local bank settings panel")
+rep('''</script></body>''','''</script>
+<script id="sse-mobile-bank-settings">
+(function(){
+ const KEY="sse_business_bank_details_v1";
+ const el=id=>document.getElementById(id);
+ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function read(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){return{}}}
+ function write(d){localStorage.setItem(KEY,JSON.stringify(d))}
+ function fill(){
+  const d=read();
+  [["sseMobileBankName","bankName"],["sseMobileBankHolder","accountHolder"],["sseMobileBankAccount","accountNumber"],["sseMobileBankIfsc","ifsc"],["sseMobileBankBranch","branch"],["sseMobileBankUpi","upiId"]].forEach(x=>{if(el(x[0]))el(x[0]).value=d[x[1]]||""});
+  const p=el("sseMobileBankQrPreview");if(p)p.innerHTML=d.qrData?'<img alt="Payment QR preview" style="max-width:150px;max-height:150px" src="'+d.qrData+'">':"";
+ }
+ function render(){
+  const out=el("outBankDetails");if(!out)return;
+  const d=read(),lines=[];
+  [["Bank Name",d.bankName],["Account Holder",d.accountHolder],["Account Number",d.accountNumber],["IFSC Code",d.ifsc],["Branch",d.branch],["UPI ID",d.upiId]].forEach(x=>{if(String(x[1]||"").trim())lines.push("<div><b>"+x[0]+":</b> "+esc(x[1])+"</div>")});
+  out.innerHTML=(lines.length?"<b>Bank Details:</b>"+lines.join(""):"")+(d.qrData?'<div style="margin-top:6px"><img alt="Payment QR" style="max-width:110px;max-height:110px" src="'+d.qrData+'"></div>':"");
+  out.style.display=(lines.length||d.qrData)?"block":"none";
+ }
+ window.sseSaveMobileBankDetails=function(){
+  const d=read();
+  d.bankName=el("sseMobileBankName").value.trim();d.accountHolder=el("sseMobileBankHolder").value.trim();
+  d.accountNumber=el("sseMobileBankAccount").value.trim();d.ifsc=el("sseMobileBankIfsc").value.trim().toUpperCase();
+  d.branch=el("sseMobileBankBranch").value.trim();d.upiId=el("sseMobileBankUpi").value.trim();
+  write(d);render();el("sseMobileBankMessage").textContent="Bank details saved on this device.";
+ };
+ window.sseRemoveMobileBankQr=function(){const d=read();delete d.qrData;write(d);fill();render();if(el("sseMobileBankMessage"))el("sseMobileBankMessage").textContent="QR image removed.";};
+ if(el("sseMobileBankQr"))el("sseMobileBankQr").addEventListener("change",function(){
+  const file=this.files&&this.files[0];if(!file)return;
+  if(file.size>512000){alert("Please choose an image smaller than 500 KB.");this.value="";return;}
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type)){alert("Please choose a PNG, JPG or WebP image.");this.value="";return;}
+  const reader=new FileReader();reader.onload=function(){const d=read();d.qrData=String(reader.result);write(d);fill();render();if(el("sseMobileBankMessage"))el("sseMobileBankMessage").textContent="QR image saved on this device.";};reader.readAsDataURL(file);
+ });
+ if(typeof window.renderInvoice==="function"&&!window.__sseMobileBankRenderWrapped){
+  const old=window.renderInvoice;window.renderInvoice=function(){const result=old.apply(this,arguments);render();return result;};window.__sseMobileBankRenderWrapped=true;
+ }
+ if(typeof window.buildBackupPayload==="function"&&!window.__sseMobileBankBackupWrapped){
+  const old=window.buildBackupPayload;window.buildBackupPayload=function(){const payload=old.apply(this,arguments);payload.bankDetails=read();return payload;};window.__sseMobileBankBackupWrapped=true;
+ }
+ if(typeof window.applyBackupPayload==="function"&&!window.__sseMobileBankRestoreWrapped){
+  const old=window.applyBackupPayload;window.applyBackupPayload=function(payload){const result=old.apply(this,arguments);if(payload&&payload.bankDetails&&typeof payload.bankDetails==="object")write(payload.bankDetails);fill();render();return result;};window.__sseMobileBankRestoreWrapped=true;
+ }
+ fill();render();
+})();
+</script></body>''',"mobile bank settings logic and backup support")
+p.write_text(s)
 p.write_text(s)
 p.write_text(s)
 gradle_files=list(Path("project").rglob("app/build.gradle"))
