@@ -625,8 +625,8 @@ if len(_gradle) != 1: raise SystemExit("Expected one app/build.gradle for versio
 _gp = _gradle[0]
 _gs = _gp.read_text()
 if "versionCode 25" not in _gs: raise SystemExit("Expected base versionCode 25")
-_gs = _gs.replace("versionCode 25", "versionCode 27", 1)
-_gs = _gs.replace("versionName '25.0'", "versionName '27.0'", 1)
+_gs = _gs.replace("versionCode 25", "versionCode 28", 1)
+_gs = _gs.replace("versionName '25.0'", "versionName '28.0'", 1)
 _gp.write_text(_gs)
 print("Set Android version 27.0")
 
@@ -674,3 +674,29 @@ _h = _h.replace('''function sseNavigate(route){
  const home=''', 1)
 p.write_text(_h, encoding="utf-8")
 print("Fixed Advanced Management navigation and separated Settings page.")
+
+
+# Start every fresh invoice and quotation with no prefilled test rows.
+# The previous sample rows were mistaken for real work and could be billed.
+_h = p.read_text(encoding="utf-8")
+_old = '''  let items = [
+    { testType: "TENSILE", material: "MS", hsn: "998346", qty: 84, rate: 100 },
+    { testType: "WELD TENSILE", material: "MS", hsn: "998346", qty: 14, rate: 120 },
+    { testType: "IGC", material: "SS", hsn: "998346", qty: 13, rate: 100 },
+    { testType: "IMPACT", material: "SS", hsn: "998346", qty: 4, rate: 400 },
+    { testType: "IMPACT", material: "MS", hsn: "998346", qty: 11, rate: 300 },
+    { testType: "WELD IMPACT", material: "MS", hsn: "998346", qty: 2, rate: 350 },
+    { testType: "WIRECUT TENSILE", material: "MS", hsn: "998346", qty: 2, rate: 400 },
+    { testType: "IMPACT", material: "NICKEL BASE", hsn: "998346", qty: 3, rate: 700 }
+  ];'''
+_new = '''  let items = [];'''
+if _old not in _h: raise SystemExit("Default prefilled invoice rows anchor missing")
+_h = _h.replace(_old, _new, 1)
+_old = '''    items = [{ testType: "TENSILE", material: "MS", hsn: "998346", qty: 1, rate: getRateFor("TENSILE", "MS") }];
+    renderEntryRows();'''
+_new = '''    items = [];
+    renderEntryRows();'''
+if _old not in _h: raise SystemExit("New invoice default row anchor missing")
+_h = _h.replace(_old, _new, 1)
+p.write_text(_h, encoding="utf-8")
+print("Fresh invoice and quotation forms now start with an empty item list.")
