@@ -153,7 +153,11 @@
     }
     if (typeof window.fillClient === "function") {
       var oldFill = window.fillClient;
-      window.fillClient = function(){ oldFill(); applyInvoiceRate(); };
+      window.fillClient = function(){
+        oldFill();
+        if (el("invItem")) el("invItem").value = "";
+        if (el("invRate")) el("invRate").value = "";
+      };
     }
     if (typeof window.addItem === "function") {
       var oldAdd = window.addItem;
@@ -166,6 +170,9 @@
           last.rate = Math.round((Number(last.rate)||0)*100)/100;
           last.amount = Math.round(((Number(last.qty)||0)*(Number(last.rate)||0)+Number.EPSILON)*100)/100;
           if (typeof window.renderCart === "function") window.renderCart();
+          if (el("invItem")) el("invItem").value = "";
+          if (el("invRate")) el("invRate").value = "";
+          if (el("invQty")) el("invQty").value = "1";
         }
       };
     }
@@ -179,7 +186,11 @@
           if (el("invNo")) el("invNo").focus();
           return;
         }
+        var beforeCount = dbNow().invoices.length;
         oldSave();
+        if (dbNow().invoices.length > beforeCount && typeof window.clearInvoice === "function") {
+          window.clearInvoice();
+        }
       };
     }
     if (typeof window.clearInvoice === "function") {
@@ -188,8 +199,15 @@
         oldClear();
         if (el("invDate")) el("invDate").value = localDate();
         if (el("invNo")) el("invNo").value = nextUnusedInvoiceNo();
+        if (el("invClient")) el("invClient").value = "";
+        if (el("invItem")) el("invItem").value = "";
+        if (el("invQty")) el("invQty").value = "1";
+        if (el("invRate")) el("invRate").value = "";
+        if (typeof window.fillClient === "function") window.fillClient();
       };
     }
+    if (el("invNo")) el("invNo").value = nextUnusedInvoiceNo();
+    if (el("invDate")) el("invDate").value = localDate();
     if (typeof window.saveRate === "function") {
       var oldRate = window.saveRate;
       window.saveRate = function(){ oldRate(); refreshSpecialOptions(); };
