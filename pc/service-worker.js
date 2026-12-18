@@ -1,5 +1,5 @@
-const CACHE_NAME = "sse-billing-pc-v1";
-const APP_FILES = ["./", "./index.html", "./enhancements.js", "./business_features.js", "./manifest.webmanifest"];
+const CACHE_NAME = "sse-billing-pc-v2";
+const APP_FILES = ["./", "./index.html", "./enhancements.js", "./business_features.js", "./payment_status_bank.js", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
