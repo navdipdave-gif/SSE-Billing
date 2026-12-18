@@ -625,7 +625,52 @@ if len(_gradle) != 1: raise SystemExit("Expected one app/build.gradle for versio
 _gp = _gradle[0]
 _gs = _gp.read_text()
 if "versionCode 25" not in _gs: raise SystemExit("Expected base versionCode 25")
-_gs = _gs.replace("versionCode 25", "versionCode 26", 1)
-_gs = _gs.replace("versionName '25.0'", "versionName '26.0'", 1)
+_gs = _gs.replace("versionCode 25", "versionCode 27", 1)
+_gs = _gs.replace("versionName '25.0'", "versionName '27.0'", 1)
 _gp.write_text(_gs)
-print("Set Android version 26.0")
+print("Set Android version 27.0")
+
+# Fix navigation for Advanced Management and place Business Settings as a
+# separate page (not nested inside Backup & Data Tools).
+_h = p.read_text(encoding="utf-8")
+_old = '''<p class="adv-muted">This version runs in single-device / browser-local mode. Secure login, staff permissions, automatic cloud sync, multi-device sharing, and automatic WhatsApp messaging require a backend with a server, database, and verified provider credentials. A secure cloud login cannot be implemented using an HTML file alone.</p>
+<div class="card no-print adv-section" id="page-settings">'''
+_new = '''<p class="adv-muted">This version runs in single-device / browser-local mode. Secure login, staff permissions, automatic cloud sync, multi-device sharing, and automatic WhatsApp messaging require a backend with a server, database, and verified provider credentials. A secure cloud login cannot be implemented using an HTML file alone.</p>
+</div>
+<div class="card no-print adv-section" id="page-settings">'''
+if _old not in _h: raise SystemExit("Settings page nesting start anchor missing")
+_h = _h.replace(_old, _new, 1)
+_old = '''<div class="status-note" id="sseMobileBankMessage"></div>
+</div>
+</div>
+<script>
+(function(){
+ const K={jobs:'''
+_new = '''<div class="status-note" id="sseMobileBankMessage"></div>
+</div>
+<script>
+(function(){
+ const K={jobs:'''
+if _old not in _h: raise SystemExit("Settings page nesting end anchor missing")
+_h = _h.replace(_old, _new, 1)
+_old = '''<div class="adv-nav">
+<a href="#advancedDashboard">Dashboard</a><a href="#labJobs">Lab Job Cards</a><a href="#clientLedger">Customer Ledger</a><a href="#expenseManager">Expenses</a><a href="#dueReminders">Due Reminders</a><a href="#dataTools">Data Tools</a>
+</div>'''
+_new = '''<div class="adv-nav">
+<a href="#page-dashboard" onclick="sseNavigate('dashboard');return false;">Dashboard</a>
+<a href="#page-jobs" onclick="sseNavigate('jobs');return false;">Lab Job Cards</a>
+<a href="#page-ledger" onclick="sseNavigate('ledger');return false;">Customer Ledger</a>
+<a href="#page-expenses" onclick="sseNavigate('expenses');return false;">Expenses</a>
+<a href="#page-reminders" onclick="sseNavigate('reminders');return false;">Due Reminders</a>
+<a href="#page-data" onclick="sseNavigate('data');return false;">Data Tools</a>
+</div>'''
+if _old not in _h: raise SystemExit("Advanced navigation links anchor missing")
+_h = _h.replace(_old, _new, 1)
+_h = _h.replace("{id:'dashboard',title:'Business Dashboard',icon:'▦',desc:'Overview of billing, collections and work'}",
+                "{id:'dashboard',title:'Advanced Management',icon:'▦',desc:'Dashboard, job cards, ledger, expenses and reminders'}", 1)
+_h = _h.replace('''function sseNavigate(route){
+ const home=''','''function sseNavigate(route){
+ if(route==='advanced') route='dashboard';
+ const home=''', 1)
+p.write_text(_h, encoding="utf-8")
+print("Fixed Advanced Management navigation and separated Settings page.")
