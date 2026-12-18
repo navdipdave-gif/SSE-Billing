@@ -542,7 +542,7 @@ if(typeof window.sseNavigate==="function"){
  };
 }
 var style=document.createElement("style");
-style.textContent=".invoice-wrapper{display:none}.sse-review{margin:14px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}.sse-review table{width:100%;border-collapse:collapse;min-width:470px;background:white}.sse-review th,.sse-review td{border:1px solid #dbe3ef;padding:8px;font-size:13px;text-align:left}.sse-review td:nth-child(n+3),.sse-review th:nth-child(n+3){text-align:right}.sse-review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.sse-balance{color:#b91c1c;font-weight:bold}.sse-received{color:#15803d}";
+style.textContent=".invoice-wrapper{display:none}.sse-review{position:sticky;top:6px;z-index:20;max-height:30vh;overflow:auto;margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;box-shadow:0 3px 10px rgba(15,23,42,.08)}.sse-review table{width:100%;border-collapse:collapse;min-width:470px;background:white}.sse-review th,.sse-review td{border:1px solid #dbe3ef;padding:8px;font-size:13px;text-align:left}.sse-review td:nth-child(n+3),.sse-review th:nth-child(n+3){text-align:right}.sse-review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.sse-balance{color:#b91c1c;font-weight:bold}.sse-received{color:#15803d}";
 document.head.appendChild(style);
 function el(id){return document.getElementById(id)}
 function itemsNow(){try{return typeof items!=="undefined"&&Array.isArray(items)?items:[]}catch(e){return[]}}
@@ -560,8 +560,8 @@ function setupReview(){
  var body=el("entryItemsBody");if(!body)return;
  var wrap=body.closest(".table-wrap");if(!wrap)return;
  var panel=document.createElement("div");panel.id="sseItemReview";panel.className="sse-review";
- panel.innerHTML='<b>Invoice Item Review</b><p style="margin:4px 0 10px;color:#475569;font-size:12px">Check item, quantity, rate and amount together before saving.</p><div class="table-wrap"><table><thead><tr><th>#</th><th>Test / Material</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead><tbody id="sseReviewRows"></tbody><tfoot><tr><th colspan="4">Items Subtotal</th><th id="sseReviewTotal">₹ 0.00</th></tr></tfoot></table></div><div class="sse-review-actions"><button class="btn btn-primary" id="sseTogglePreview" type="button">Show Invoice Preview</button><span style="font-size:12px;color:#475569">Preview is shown only when requested.</span></div>';
- wrap.insertAdjacentElement("afterend",panel);
+ panel.innerHTML='<b>Invoice Item Review</b><p style="margin:4px 0 10px;color:#475569;font-size:12px">Live item check: item, quantity, rate and amount stay visible while you edit rows below.</p><div class="table-wrap"><table><thead><tr><th>#</th><th>Test / Material</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead><tbody id="sseReviewRows"></tbody><tfoot><tr><th colspan="4">Items Subtotal</th><th id="sseReviewTotal">₹ 0.00</th></tr></tfoot></table></div><div class="sse-review-actions"><button class="btn btn-primary" id="sseTogglePreview" type="button">Show Invoice Preview</button><span style="font-size:12px;color:#475569">Preview is shown only when requested.</span></div>';
+ wrap.insertAdjacentElement("beforebegin",panel);
  el("sseTogglePreview").addEventListener("click",function(){
   previewOpen=!previewOpen;var box=document.querySelector(".invoice-wrapper");
   if(box)box.style.display=previewOpen?"block":"none";
@@ -617,3 +617,16 @@ if "</body>" not in h: raise SystemExit("HTML closing body not found")
 h=h.replace("</body>",js+"\n</body>",1)
 p.write_text(h,encoding="utf-8")
 print("Reliability patch applied")
+
+# Bump Android version for the live invoice-review layout update.
+from pathlib import Path
+import re
+_gradle = list(Path("project").rglob("app/build.gradle"))
+if len(_gradle) != 1: raise SystemExit("Expected one app/build.gradle for version bump")
+_gp = _gradle[0]; _gs = _gp.read_text()
+_vc = re.search(r'versionCode\\s+(\\d+)', _gs)
+if not _vc: raise SystemExit("versionCode not found")
+_gs = re.sub(r'versionCode\\s+\\d+', 'versionCode 26', _gs, count=1)
+_gs = re.sub(r'versionName\\s+[\\'\"](?:25|26)\\.0[\\'\"]', "versionName '26.0'", _gs, count=1)
+_gp.write_text(_gs)
+print("Set Android version 26.0")
