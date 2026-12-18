@@ -620,13 +620,12 @@ print("Reliability patch applied")
 
 # Bump Android version for the live invoice-review layout update.
 from pathlib import Path
-import re
 _gradle = list(Path("project").rglob("app/build.gradle"))
 if len(_gradle) != 1: raise SystemExit("Expected one app/build.gradle for version bump")
-_gp = _gradle[0]; _gs = _gp.read_text()
-_vc = re.search(r'versionCode\\s+(\\d+)', _gs)
-if not _vc: raise SystemExit("versionCode not found")
-_gs = re.sub(r'versionCode\\s+\\d+', 'versionCode 26', _gs, count=1)
-_gs = re.sub(r'versionName\\s+[\\'\"](?:25|26)\\.0[\\'\"]', "versionName '26.0'", _gs, count=1)
+_gp = _gradle[0]
+_gs = _gp.read_text()
+if "versionCode 25" not in _gs: raise SystemExit("Expected base versionCode 25")
+_gs = _gs.replace("versionCode 25", "versionCode 26", 1)
+_gs = _gs.replace("versionName '25.0'", "versionName '26.0'", 1)
 _gp.write_text(_gs)
 print("Set Android version 26.0")
