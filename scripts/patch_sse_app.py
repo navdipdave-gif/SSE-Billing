@@ -299,8 +299,8 @@ g=gradle_files[0]; gs=g.read_text()
 import re
 if not re.search(r'versionCode\s+\d+', gs): raise SystemExit('Version code anchor missing')
 if not re.search(r'versionName\s+[\'\"](?:20|21|22|23|24)\.0[\'\"]', gs): raise SystemExit('Version name anchor missing')
-gs=re.sub(r'versionCode\s+\d+', 'versionCode 24', gs, count=1)
-gs=re.sub(r'versionName\s+[\'\"](?:20|21|22|23)\.0[\'\"]', "versionName '24.0'", gs, count=1)
+gs=re.sub(r'versionCode\s+\d+', 'versionCode 25', gs, count=1)
+gs=re.sub(r'versionName\s+[\'\"](?:20|21|22|23|24)\.0[\'\"]', "versionName '25.0'", gs, count=1)
 g.write_text(gs)
 print("Patched",p,"bytes",p.stat().st_size)
 
