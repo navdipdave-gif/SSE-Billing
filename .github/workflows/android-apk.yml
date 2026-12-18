@@ -46,6 +46,11 @@ jobs:
           echo "$SSE_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
 
+      - name: Inspect signing key aliases (no private key data)
+        run: |
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android |
+            grep -E 'Alias name:|SHA256:|SHA-256:|Entry type:'
+
       - name: Apply SSE app feature updates
         run: python3 scripts/patch_sse_app.py
 
@@ -91,10 +96,10 @@ jobs:
           mv "$SIGNED" "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -F "1D:42:8E:1D:90:01:AA:8D:96:DF:40:F1:38:26:F9:8E:FD:7F:B2:FD:9C:63:BC:3A:EE:6D:81:B6:EE:CC:0E:13"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SSE-BILLING-English-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
