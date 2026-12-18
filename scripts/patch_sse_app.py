@@ -527,6 +527,20 @@ js=r"""
 (function(){
 "use strict";
 var previewOpen=false;
+if(typeof window.sseNavigate==="function"){
+ var originalNavigate=window.sseNavigate;
+ window.sseNavigate=function(route){
+  var result=originalNavigate.apply(this,arguments);
+  if(route!=="billing"){
+   previewOpen=false;
+   var invoicePreview=document.querySelector(".invoice-wrapper");
+   if(invoicePreview)invoicePreview.style.display="none";
+   var previewButton=document.getElementById("sseTogglePreview");
+   if(previewButton)previewButton.textContent="Show Invoice Preview";
+  }
+  return result;
+ };
+}
 var style=document.createElement("style");
 style.textContent=".invoice-wrapper{display:none}.sse-review{margin:14px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}.sse-review table{width:100%;border-collapse:collapse;min-width:470px;background:white}.sse-review th,.sse-review td{border:1px solid #dbe3ef;padding:8px;font-size:13px;text-align:left}.sse-review td:nth-child(n+3),.sse-review th:nth-child(n+3){text-align:right}.sse-review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.sse-balance{color:#b91c1c;font-weight:bold}.sse-received{color:#15803d}";
 document.head.appendChild(style);
