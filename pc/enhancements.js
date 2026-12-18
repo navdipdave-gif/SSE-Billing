@@ -163,9 +163,10 @@
       var oldAdd = window.addItem;
       window.addItem = function(){
         applyInvoiceRate();
+        var beforeItems = (typeof cart !== "undefined" && Array.isArray(cart)) ? cart.length : 0;
         oldAdd();
         var items = (typeof cart !== "undefined") ? cart : [];
-        if (Array.isArray(items) && items.length) {
+        if (Array.isArray(items) && items.length > beforeItems) {
           var last = items[items.length-1];
           last.rate = Math.round((Number(last.rate)||0)*100)/100;
           last.amount = Math.round(((Number(last.qty)||0)*(Number(last.rate)||0)+Number.EPSILON)*100)/100;
