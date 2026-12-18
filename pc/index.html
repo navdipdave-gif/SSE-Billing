@@ -10,8 +10,9 @@
 .invoice-preview-tools button{margin:0}
 #invoiceZoomLabel{font-size:13px;color:#526176;min-width:105px;text-align:center}
 .invoice-preview-viewport{width:100%;overflow:auto;overscroll-behavior:contain;padding:4px 0 18px}
-#invoicePreviewPaper{transform-origin:top center;margin-left:auto;margin-right:auto}
-@media(max-width:700px){#invoice{width:100%;overflow:hidden}#invoicePreviewPaper{padding:12px;border-radius:8px}.invoice-preview-tools{position:sticky;top:0;z-index:5;background:#f3f6fb;padding:8px 0}.invoice-preview-tools button{padding:9px 12px}}
+#invoicePreviewPaper{width:190mm;max-width:none;transform-origin:top left;margin-left:0;margin-right:0}
+#invoicePreviewViewport{width:100%;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}
+@media(max-width:700px){#invoice{width:100%;overflow:visible}#invoicePreviewPaper{padding:12px;border-radius:8px}.invoice-preview-tools{position:sticky;top:0;z-index:5;background:#f3f6fb;padding:8px 0}.invoice-preview-tools button{padding:9px 12px}}
 
 @media(max-width:700px){.layout{display:block}nav{width:100%;display:flex;overflow:auto}nav button{min-width:130px}.billhead{display:block}}
 @media print{header,nav,.no-print{display:none!important}.layout{display:block}main{padding:0}.panel{display:none!important}#invoice.panel{display:block!important}.invoice-preview-viewport{overflow:visible!important;padding:0!important}#invoicePreviewPaper{transform:none!important;width:190mm!important;max-width:none!important;margin:0 auto!important;padding:0!important}.card{border:0;box-shadow:none}}
@@ -60,11 +61,28 @@ function saveInvoice(){let c=db.clients.find(x=>x.id===invClient.value);if(!c||!
 function viewInvoice(id){let x=db.invoices.find(y=>y.id===id);if(!x)return;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.getElementById('invoice').classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='history'));printNo.textContent='Invoice: '+x.no;printDate.textContent='Date: '+x.date;printCustomer.innerHTML='<b>Bill To:</b><br>'+esc(x.customerName)+'<br>'+esc(x.customer.address)+'<br>'+esc(x.customer.phone)+'<br>GSTIN: '+esc(x.customer.gst);printRows.innerHTML=x.items.map(a=>'<tr><td>'+esc(a.name)+'</td><td>'+a.qty+'</td><td>'+money(a.rate)+'</td><td>'+money(a.amount)+'</td></tr>').join('');printTotal.textContent='Grand Total: '+money(x.total);printNotes.textContent=x.notes||'';document.getElementById('printTerms').innerHTML='<b>Terms &amp; Conditions</b><br>'+esc(x.terms||'');invoiceFitScreen();}
 function printInvoice(){if(!cart.length){alert('Add invoice items first');return}let c=db.clients.find(x=>x.id===invClient.value);if(!c){alert('Select customer');return}let temp={id:'preview',no:invNo.value,date:invDate.value,customerName:c.name,customer:c,items:cart,total:cart.reduce((a,x)=>a+x.amount,0),notes:invNotes.value,terms:invTerms.value};let old=db.invoices;db.invoices=[temp];viewInvoice('preview');db.invoices=old;window.print()}
 let invoiceZoom=1;
-function applyInvoiceZoom(){const paper=document.getElementById('invoicePreviewPaper'),viewport=document.getElementById('invoicePreviewViewport');if(!paper||!viewport)return;paper.style.transform='scale('+invoiceZoom+')';paper.style.marginBottom=(paper.scrollHeight*(invoiceZoom-1))+'px';document.getElementById('invoiceZoomLabel').textContent=Math.round(invoiceZoom*100)+'%';}
-function invoiceFitScreen(){const paper=document.getElementById('invoicePreviewPaper'),viewport=document.getElementById('invoicePreviewViewport');if(!paper||!viewport)return;paper.style.transform='none';const w=paper.scrollWidth||paper.getBoundingClientRect().width;invoiceZoom=Math.min(1,Math.max(.35,(viewport.clientWidth-12)/w));applyInvoiceZoom();}
-function invoiceZoomIn(){invoiceZoom=Math.min(2,invoiceZoom+.1);applyInvoiceZoom();}
-function invoiceZoomOut(){invoiceZoom=Math.max(.35,invoiceZoom-.1);applyInvoiceZoom();}
+function applyInvoiceZoom(){
+ const paper=document.getElementById('invoicePreviewPaper'),viewport=document.getElementById('invoicePreviewViewport'),label=document.getElementById('invoiceZoomLabel');
+ if(!paper||!viewport)return;
+ paper.style.width='190mm';paper.style.maxWidth='none';paper.style.transform='none';paper.style.zoom=String(invoiceZoom);
+ const baseWidth=paper.offsetWidth||718,shownWidth=baseWidth*invoiceZoom;
+ paper.style.marginLeft=Math.max(0,(viewport.clientWidth-shownWidth)/2)+'px';
+ paper.style.marginRight='0';paper.style.marginBottom=Math.max(0,(paper.offsetHeight*invoiceZoom-paper.offsetHeight))+'px';
+ if(label)label.textContent=(invoiceZoom<=1?('Fit '+Math.round(invoiceZoom*100)+'%'):Math.round(invoiceZoom*100)+'%');
+}
+function invoiceFitScreen(){
+ const paper=document.getElementById('invoicePreviewPaper'),viewport=document.getElementById('invoicePreviewViewport');
+ if(!paper||!viewport)return;
+ paper.style.zoom='1';paper.style.transform='none';paper.style.width='190mm';paper.style.maxWidth='none';
+ const w=paper.offsetWidth||718;
+ invoiceZoom=Math.min(1,Math.max(.35,(viewport.clientWidth-16)/w));
+ applyInvoiceZoom();
+}
+function invoiceZoomIn(){invoiceZoom=Math.min(2,Math.round((invoiceZoom+.1)*100)/100);applyInvoiceZoom();}
+function invoiceZoomOut(){invoiceZoom=Math.max(.35,Math.round((invoiceZoom-.1)*100)/100);applyInvoiceZoom();}
 window.addEventListener('resize',function(){if(document.getElementById('invoice')?.classList.contains('active'))invoiceFitScreen();});
+window.addEventListener('beforeprint',function(){const p=document.getElementById('invoicePreviewPaper');if(p){p.style.zoom='1';p.style.transform='none';p.style.width='190mm';p.style.margin='0 auto';}});
+window.addEventListener('afterprint',function(){if(document.getElementById('invoice')?.classList.contains('active'))applyInvoiceZoom();});
 function exportBackup(){let blob=new Blob([JSON.stringify({app:'SSE BILLING',version:1,exported:new Date().toISOString(),data:db},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SSE-BILLING-Backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)}
 function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let j=JSON.parse(r.result);if(!j.data||!Array.isArray(j.data.clients)||!Array.isArray(j.data.invoices))throw Error('Invalid backup');if(!confirm('This will replace current PC data. Continue?'))return;db={clients:j.data.clients,rates:j.data.rates||[],invoices:j.data.invoices};save();backupMsg.textContent='Backup restored successfully.';backupMsg.classList.remove('hidden')}catch(err){alert('Could not restore: '+err.message)}};r.readAsText(f);e.target.value=''}
 load();
