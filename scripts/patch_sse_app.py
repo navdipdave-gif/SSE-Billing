@@ -134,6 +134,26 @@ rep('''  refreshClientDropdown("GMRTS PRIVATE LIMITED");
   renderClientsTable();''','''  refreshClientDropdown("GMRTS PRIVATE LIMITED");
   refreshCustomerRateClientDropdown("GMRTS PRIVATE LIMITED");
   renderClientsTable();''',"initialize customer rates")
+rep('''<!-- QUOTATION TERMS (VISIBLE IN QUOTATION MODE) -->
+<div id="quotationTermsWrap" style="display:none; margin-bottom: 12px;">
+<label>Quotation Terms &amp; Validity Note</label>
+<textarea id="quotationTerms" oninput="renderInvoice()">1. Rates are valid for 30 days from quotation date.
+2. GST @ 18% extra as applicable.
+3. Sample pickup/delivery at client scope unless agreed otherwise.</textarea>
+</div>''','''<!-- TERMS & CONDITIONS FOR INVOICE AND QUOTATION -->
+<div id="quotationTermsWrap" style="display:block; margin-bottom: 12px;">
+<label>Terms &amp; Conditions</label>
+<textarea id="quotationTerms" oninput="renderInvoice()">1. Payment shall be made as per agreed terms.
+2. Any discrepancy in this invoice must be reported within 7 days.
+3. Additional work or services not listed above will be charged separately.
+4. Applicable taxes, if any, will be charged as per prevailing rules.</textarea>
+</div>''',"invoice terms editor")
+rep('''document.getElementById("quotationTermsWrap").style.display = isQuo ? "block" : "none";
+    document.getElementById("outTermsRow").style.display = isQuo ? "block" : "none";''','''document.getElementById("quotationTermsWrap").style.display = "block";
+    document.getElementById("outTermsRow").style.display = "block";''',"show terms on invoices and quotations")
+rep('''document.getElementById("quotationTermsWrap").style.display = "none";
+    document.getElementById("outTermsRow").style.display = "none";''','''document.getElementById("quotationTermsWrap").style.display = "block";
+    document.getElementById("outTermsRow").style.display = "block";''',"keep terms after quotation conversion")
 p.write_text(s)
 gradle_files=list(Path("project").rglob("app/build.gradle"))
 if len(gradle_files)!=1: raise SystemExit("Expected one app/build.gradle, found "+str(len(gradle_files)))
