@@ -515,3 +515,91 @@ backup_code = r'''  function safeBackupArray(key) {
 s = s[:backup_start] + backup_code + s[backup_end:]
 p.write_text(s)
 print("Added complete versioned backup/restore with QR preferences, validation, replacement semantics and pre-restore safety export.")
+
+#!/usr/bin/env python3
+from pathlib import Path
+files=list(Path("project").rglob("app/src/main/assets/index.html"))
+if len(files)!=1: raise SystemExit("Expected exactly one Android index.html")
+p=files[0]; h=p.read_text(encoding="utf-8")
+if "sse-reliability-fixes-js" in h: raise SystemExit("Reliability patch already applied")
+js=r"""
+<script id="sse-reliability-fixes-js">
+(function(){
+"use strict";
+var previewOpen=false;
+var style=document.createElement("style");
+style.textContent=".invoice-wrapper{display:none}.sse-review{margin:14px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}.sse-review table{width:100%;border-collapse:collapse;min-width:470px;background:white}.sse-review th,.sse-review td{border:1px solid #dbe3ef;padding:8px;font-size:13px;text-align:left}.sse-review td:nth-child(n+3),.sse-review th:nth-child(n+3){text-align:right}.sse-review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.sse-balance{color:#b91c1c;font-weight:bold}.sse-received{color:#15803d}";
+document.head.appendChild(style);
+function el(id){return document.getElementById(id)}
+function itemsNow(){try{return typeof items!=="undefined"&&Array.isArray(items)?items:[]}catch(e){return[]}}
+function refreshReview(){
+ var body=el("sseReviewRows");if(!body)return;
+ var total=0,arr=itemsNow();
+ body.innerHTML=arr.map(function(x,i){var q=Number(x.qty)||0,r=Number(x.rate)||0,a=q*r;total+=a;
+ var name=[x.testType||"",x.material||""].filter(Boolean).join(" / ").replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c]});
+ return "<tr><td>"+(i+1)+"</td><td>"+name+"</td><td>"+q+"</td><td>"+r.toFixed(2)+"</td><td><b>"+a.toFixed(2)+"</b></td></tr>";
+ }).join("")||'<tr><td colspan="5">Add an item to review its amount.</td></tr>';
+ if(el("sseReviewTotal"))el("sseReviewTotal").textContent="₹ "+total.toFixed(2);
+}
+function setupReview(){
+ if(el("sseItemReview"))return;
+ var body=el("entryItemsBody");if(!body)return;
+ var wrap=body.closest(".table-wrap");if(!wrap)return;
+ var panel=document.createElement("div");panel.id="sseItemReview";panel.className="sse-review";
+ panel.innerHTML='<b>Invoice Item Review</b><p style="margin:4px 0 10px;color:#475569;font-size:12px">Check item, quantity, rate and amount together before saving.</p><div class="table-wrap"><table><thead><tr><th>#</th><th>Test / Material</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead><tbody id="sseReviewRows"></tbody><tfoot><tr><th colspan="4">Items Subtotal</th><th id="sseReviewTotal">₹ 0.00</th></tr></tfoot></table></div><div class="sse-review-actions"><button class="btn btn-primary" id="sseTogglePreview" type="button">Show Invoice Preview</button><span style="font-size:12px;color:#475569">Preview is shown only when requested.</span></div>';
+ wrap.insertAdjacentElement("afterend",panel);
+ el("sseTogglePreview").addEventListener("click",function(){
+  previewOpen=!previewOpen;var box=document.querySelector(".invoice-wrapper");
+  if(box)box.style.display=previewOpen?"block":"none";
+  this.textContent=previewOpen?"Hide Invoice Preview":"Show Invoice Preview";
+  if(previewOpen){if(typeof window.renderInvoice==="function")window.renderInvoice();setTimeout(function(){box&&box.scrollIntoView({behavior:"smooth",block:"start"})},80)}
+ });
+ refreshReview();
+}
+function reconcile(){
+ if(typeof window.getSavedInvoices!=="function"||typeof window.setSavedInvoices!=="function")return;
+ var inv=window.getSavedInvoices(),pay=[];
+ try{pay=JSON.parse(localStorage.getItem("sse_adv_payments_v1")||"[]");if(!Array.isArray(pay))pay=[]}catch(e){}
+ var changed=false;
+ inv.forEach(function(x){
+  var id=String(x.invNo||x.id||"").trim().toLowerCase();
+  var list=pay.filter(function(y){return String(y.invoice||"").trim().toLowerCase()===id});
+  if(!list.length){if(Number(x.receivedAmount||0)>0){x.receivedAmount=0;x.paymentStatus="Pending";if(x.data)x.data.paymentStatus="Pending";changed=true}return}
+  var got=list.reduce(function(a,y){return a+Math.max(0,Number(y.amount)||0)},0),total=Math.max(0,Number(x.grandTotal)||0);
+  var status=got<=0?"Pending":(got+0.005>=total?"Paid":"Partial");
+  if(Number(x.receivedAmount||0)!==got||x.paymentStatus!==status){x.receivedAmount=got;x.paymentStatus=status;if(x.data)x.data.paymentStatus=status;changed=true}
+ });
+ if(changed){window.setSavedInvoices(inv);if(window.renderSavedInvoices)window.renderSavedInvoices();if(window.renderSummaryReport)window.renderSummaryReport()}
+}
+function decorateInvoiceTable(){
+ var table=document.querySelector(".saved-table");if(!table||!table.tHead||!table.tBodies.length)return;
+ var head=table.tHead.rows[0],body=table.tBodies[0];
+ if(head.cells.length<9){var h1=head.insertCell(5);h1.textContent="Received";var h2=head.insertCell(6);h2.textContent="Outstanding"}
+ var records=typeof window.getSavedInvoices==="function"?window.getSavedInvoices():[];
+ Array.prototype.forEach.call(body.rows,function(row){
+  if(row.dataset.balanceAdded==="1")return;
+  var no=row.cells[1]?row.cells[1].innerText.trim():"";
+  var rec=records.find(function(x){return String(x.invNo||x.id)===no})||{};
+  var total=Number(rec.grandTotal)||0;
+  var received=rec.receivedAmount!==undefined?Number(rec.receivedAmount):(rec.paymentStatus==="Paid"?total:0);
+  var c1=row.insertCell(5);c1.className="sse-received";c1.textContent="₹ "+received.toFixed(2);
+  var c2=row.insertCell(6);c2.className="sse-balance";c2.textContent="₹ "+Math.max(0,total-received).toFixed(2);
+  if(row.cells[7]&&row.cells[7].innerText.trim()==="Partial")row.cells[7].innerText="Partially Paid";
+  row.dataset.balanceAdded="1";
+ });
+}
+if(typeof window.renderEntryRows==="function"){var oldRows=window.renderEntryRows;window.renderEntryRows=function(){var r=oldRows.apply(this,arguments);setupReview();refreshReview();return r}}
+if(typeof window.renderInvoice==="function"){var oldInv=window.renderInvoice;window.renderInvoice=function(){var r=oldInv.apply(this,arguments);refreshReview();return r}}
+if(typeof window.renderSavedInvoices==="function"){var oldSaved=window.renderSavedInvoices;window.renderSavedInvoices=function(){var r=oldSaved.apply(this,arguments);decorateInvoiceTable();return r}}
+if(typeof window.saveInvoiceRecord==="function"){var oldSave=window.saveInvoiceRecord;window.saveInvoiceRecord=function(){var r=oldSave.apply(this,arguments);reconcile();if(window.renderSavedInvoices)window.renderSavedInvoices();return r}}
+if(typeof window.advAddPayment==="function"){var oldAdd=window.advAddPayment;window.advAddPayment=function(){var r=oldAdd.apply(this,arguments);reconcile();if(window.renderSavedInvoices)window.renderSavedInvoices();return r}}
+if(typeof window.advDeletePayment==="function"){var oldDel=window.advDeletePayment;window.advDeletePayment=function(){var r=oldDel.apply(this,arguments);reconcile();if(window.renderSavedInvoices)window.renderSavedInvoices();return r}}
+if(typeof window.advRenderAll==="function"){var oldAll=window.advRenderAll;window.advRenderAll=function(){var r=oldAll.apply(this,arguments);reconcile();return r}}
+setupReview();refreshReview();reconcile();decorateInvoiceTable();
+})();
+</script>
+"""
+if "</body>" not in h: raise SystemExit("HTML closing body not found")
+h=h.replace("</body>",js+"\n</body>",1)
+p.write_text(h,encoding="utf-8")
+print("Reliability patch applied")
